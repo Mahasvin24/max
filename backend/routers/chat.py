@@ -2,12 +2,14 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 import json
 import time
+import logging
 
 import agent
 import database as db
 from schemas import Conversation, ConversationList, Message, MessageResponse
 
 router = APIRouter()
+log = logging.getLogger(__name__)
 
 """ List of all conversation ids """
 @router.get("/conversations", response_model=ConversationList)
@@ -52,7 +54,10 @@ def message_agent(message: Message):
         raise HTTPException(status_code=404, detail=f"Conversation {conv_id} not found.")
 
     # add user message to table
-    db.messages.create(conv_id, "user", message.content)
+    user_message = db.messages.create(conv_id, "user", message.content)
+
+    from database import proactive
+    proactive.note_interaction()
 
     # agent response
     messages = db.messages.list_for_conversation(conv_id)
@@ -64,22 +69,38 @@ def message_agent(message: Message):
         )
         
         pieces = []
-        for chunk in agent.llm.message(messages=messages):
-            # stream
-            piece = chunk.choices[0].delta.content
-            if piece:
-                pieces.append(piece)
-                yield sse_format(piece)
+        # Tool JSON resolves before the final raw Groq content stream starts.
+        # StreamingResponse has already sent HTTP 200, so failures need an SSE
+        # error event rather than an exception that tears down the ASGI response.
+        try:
+            for chunk in agent.llm.message(messages=messages):
+                if not chunk.choices:
+                    continue
+                piece = chunk.choices[0].delta.content
+                if piece:
+                    pieces.append(piece)
+                    yield sse_format(piece)
+        except Exception:
+            log.exception('Chat reply failed during agent response')
+            yield sse_format(json.dumps({'message':
+                "Max couldn't finish this reply. Any routine changes already completed were kept. Please try again."}), event='error')
+            return
 
         # add agent message to table
         content = "".join(pieces)
         obj = db.messages.create(conv_id, "assistant", content)
 
+        from database import memory
+        memory.record_episode(user_message["id"])
+
         # create title for new conversations
         if is_new:
             messages = db.messages.list_for_conversation(conv_id)
-            title = agent.llm.create_title(messages=messages)
-            db.conversations.update_title(conv_id, title)
+            try:
+                title = agent.llm.create_title(messages=messages)
+                db.conversations.update_title(conv_id, title)
+            except Exception:
+                log.exception('Chat title generation failed; keeping existing title')
 
         # final return with metadata
         yield sse_format(data=MessageResponse(**obj).model_dump_json(), event="done")
