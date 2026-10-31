@@ -102,3 +102,36 @@ long titles/drafts, Markdown, error/loading states, and increased contrast.
 from that renderer do not establish whether those controls work in a live window.
 Use native app inspection for text editing, keyboard focus, window chrome,
 divider resizing, and the popover switch.
+
+## Routine
+
+`Routine` replaces the disabled Scheduled sidebar entry. Today groups recurring
+habits by part of day; History shows seven days of stored occurrences; Context
+lets the user inspect agent memory. Routine creation, edits, archiving, memory
+changes, and reminder settings are managed through chat. The screen uses the
+existing neutral palette and typography, with quiet responsive group
+surfaces and a Talk to Max button that returns to the current chat and draft.
+Today uses the available content width, with Morning and Night beside each other
+when two 360-point group panels fit, and stacked otherwise. A habit title aligns
+with its check-off circle; the target and status sit below the title. Status text
+uses semantic asset colors: green for completed, amber for overdue, red for
+missed, blue for paused/snoozed, and neutral for upcoming/skipped/untimed. Labels
+remain visible so color is not the only indicator. Group headings carry no time window. Any confirmed target is shown on its habit
+in AM/PM format; untimed habits show that no completion target is set. Snoozes,
+context expiration, and retained manual editor fields also use AM/PM.
+
+Manual management controls and their editor remain compiled behind
+`RoutineScreen.manualManagementEnabled = false` while chat management is evaluated.
+Flip that one flag to restore them. Check-offs, snoozes, skips, notification
+permission, history, and context viewing remain directly available.
+
+`RoutineStore` is app-owned through its shared instance and continues polling
+with windows closed. Done/Snooze notification actions target occurrence IDs;
+notifications use a stable identifier per group. Local action retries are saved
+in UserDefaults and synced before new notifications are fetched. See
+`../backend/README.md` for reminder execution and persistence boundaries.
+
+Night also displays the user's explicit wind-down intention: start at 10:30 PM
+and aim to be in bed before 11:00 PM. Other groups stay untimed. The dedicated
+wind-down notification uses Open Max/Snooze, with no completion action; its
+session is separate from adherence history and is cleared at bedtime or pause.
