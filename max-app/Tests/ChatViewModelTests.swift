@@ -11,6 +11,36 @@ struct ChatViewModelTests {
         })
     }
 
+    @Test func backgroundRefreshLoadsProactiveMessagesWithoutChangingSelection() async {
+        let selected = Conversation(conversationId: 42, title: "Max check-ins")
+        let model = ChatViewModel(conversation: selected,
+            loadConversationList: { ConversationList(conversations: [selected], count: 1) },
+            loadMessages: { id in
+                [MessageResponse(conversationId: id, id: 12, role: "assistant", content: "Time to wind down", createdAt: "")]
+            })
+        await model.refreshInBackground()
+        #expect(model.conversation.id == 42)
+        #expect(model.messages.last?.content == "Time to wind down")
+    }
+
+    @Test func backgroundRefreshDoesNotReplaceStreamingMessage() async throws {
+        let source = TestStream()
+        var loadCount = 0
+        let selected = Conversation(conversationId: 42, title: "Test")
+        let model = ChatViewModel(conversation: selected,
+            loadConversationList: { ConversationList(conversations: [selected], count: 1) },
+            loadMessages: { _ in loadCount += 1; return [] },
+            streamMessage: { _, _ in source.stream })
+        let task = Task { await model.sendMessage(text: "Hello") }
+        try await eventually { model.isSending }
+        await model.refreshInBackground()
+        #expect(loadCount == 0)
+        #expect(model.messages.first?.content == "Hello")
+        source.continuation.yield(.done(response("Hi")))
+        source.continuation.finish()
+        await task.value
+    }
+
     @Test func emptyMessagesDoNotStartRequests() async {
         let source = TestStream()
         let model = model(source)
@@ -170,6 +200,21 @@ struct ChatViewModelTests {
         current.continuation.finish()
         await newTask.value
         #expect(!model.isSending)
+    }
+
+    @Test func agentErrorUnlocksComposerAndPreservesPartialReply() async throws {
+        let source = TestStream()
+        let model = model(source)
+        let task = Task { await model.sendMessage(text: "Update my routine") }
+        try await eventually { model.isAwaitingResponse }
+        source.continuation.yield(.chunk("Here is what changed"))
+        let explanation = "Max couldn't finish this reply. Any completed routine changes were kept."
+        source.continuation.finish(throwing: APIError.agentResponseFailed(explanation))
+        await task.value
+        #expect(!model.isSending)
+        #expect(!model.isAwaitingResponse)
+        #expect(model.lastError == explanation)
+        #expect(model.messages.last?.content == "Here is what changed")
     }
 
     private func response(_ content: String) -> MessageResponse {

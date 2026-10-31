@@ -11,11 +11,11 @@ let package = Package(
             path: "max-app",
             exclude: [
                 "App", "Assets.xcassets", "ContentView.swift",
-                "Features/BreakTimer", "Features/Sidebar", "Features/Chat/ChatScreen.swift",
+                "Features/BreakTimer", "Features/Routine/RoutineScreen.swift", "Features/Routine/RoutineStore.swift", "Features/Sidebar", "Features/Chat/ChatScreen.swift",
                 "Features/Chat/Components", "Shared/DesignSystem"
             ],
             sources: ["Features/Chat/ChatViewModel.swift", "Shared/APIClient.swift",
-                      "Shared/Schemas.swift", "Shared/Errors.swift", "Shared/Constants.swift"],
+                      "Features/Routine/RoutineModels.swift", "Shared/Schemas.swift", "Shared/Errors.swift", "Shared/Constants.swift"],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
         .testTarget(name: "MaxChatStateTests", dependencies: ["MaxChatState"], path: "Tests")

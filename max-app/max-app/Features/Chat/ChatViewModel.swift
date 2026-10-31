@@ -71,6 +71,26 @@ final class ChatViewModel {
         }
     }
 
+    /// Fetch background messages without replacing optimistic or streamed rows.
+    func refreshInBackground() async {
+        guard !isSending, !isLoadingConversation else { return }
+        let requestID = conversationRequestID
+        let selectedID = conversation.id
+        do {
+            let list = try await loadConversationList()
+            guard requestID == conversationRequestID, !isSending, !isLoadingConversation else { return }
+            conversationList = list
+            conversationListStatus = .success
+            if let updated = list.conversations.first(where: { $0.id == selectedID }) { conversation = updated }
+            guard !conversation.isNew else { return }
+            let response = try await loadMessages(selectedID)
+            guard requestID == conversationRequestID, !isSending, !isLoadingConversation else { return }
+            messages = response
+        } catch {
+            // A periodic refresh should not interrupt the composer with an error.
+        }
+    }
+
     func deleteConversation(id: Int) async {
         let contextID = conversationRequestID
         do {

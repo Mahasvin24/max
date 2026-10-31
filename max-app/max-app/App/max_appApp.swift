@@ -17,6 +17,7 @@ struct max_appApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .task { RoutineStore.shared.start() }
                 .preferredColorScheme(.dark)
                 .tint(Color.accentColor)
         }

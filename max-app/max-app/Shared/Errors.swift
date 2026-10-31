@@ -13,11 +13,14 @@ enum APIError: Error, LocalizedError {
     case requestFailed(statusCode: Int, message: String?)
     case decodingFailed(underlyingError: Error)
     case encodingFailed(underlyingError: Error)
+    case agentResponseFailed(String)
 
     var errorDescription: String? {
         switch self {
         case .connectionFailed:
             return "Request failed: could not connect to backend."
+        case .agentResponseFailed(let message):
+            return message
         case .invalidURL:
             return "Request failed: url is invalid."
         case .requestFailed(let statusCode, let message):

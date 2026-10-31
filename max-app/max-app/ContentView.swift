@@ -6,6 +6,7 @@ import SwiftUI
 struct ContentView: View {
     @State private var viewModel = ChatViewModel()
     @State private var draft = ""
+    @State private var showingRoutine = false
     @State private var sidebarVisible = true
     @State private var focusRequest = 0
 
@@ -16,6 +17,8 @@ struct ContentView: View {
                     conversations: viewModel.conversationList.conversations,
                     selection: viewModel.conversation.isNew ? nil : viewModel.conversation.id,
                     status: viewModel.conversationListStatus,
+                    showingRoutine: showingRoutine,
+                    onRoutine: { showingRoutine = true },
                     onNewChat: newChat,
                     onSelect: selectConversation,
                     onDelete: { conversation in
@@ -31,8 +34,15 @@ struct ContentView: View {
             }
 
             VStack(spacing: 0) {
-                WorkspaceHeader(sidebarVisible: sidebarVisible, onToggleSidebar: toggleSidebar)
-                ChatScreen(viewModel: viewModel, text: $draft, focusRequest: focusRequest)
+                WorkspaceHeader(sidebarVisible: sidebarVisible, onToggleSidebar: toggleSidebar, showingRoutine: showingRoutine)
+                if showingRoutine {
+                    RoutineScreen(onTalkToMax: {
+                        showingRoutine = false
+                        focusRequest += 1
+                    })
+                } else {
+                    ChatScreen(viewModel: viewModel, text: $draft, focusRequest: focusRequest)
+                }
             }
             .frame(minWidth: 580, maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.surface)
@@ -44,16 +54,34 @@ struct ContentView: View {
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .focusedSceneValue(\.newChat, newChat)
         .focusedSceneValue(\.toggleMaxSidebar, toggleSidebar)
-        .task { await viewModel.fetchAllConversations() }
+        .task {
+            await viewModel.fetchAllConversations()
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(15))
+                guard !Task.isCancelled else { return }
+                await viewModel.refreshInBackground()
+            }
+        }
+        .onChange(of: RoutineStore.shared.requestedConversationID, initial: true) { _, id in
+            guard let id else { return }
+            RoutineStore.shared.requestedConversationID = nil
+            showingRoutine = false
+            Task {
+                await viewModel.fetchAllConversations()
+                await viewModel.fetchConversation(id: id)
+            }
+        }
     }
 
     private func newChat() {
+        showingRoutine = false
         viewModel.startNewChat()
         draft = ""
         focusRequest += 1
     }
 
     private func selectConversation(_ id: Int) {
+        showingRoutine = false
         guard id != viewModel.conversation.id else { return }
         draft = ""
         Task { await viewModel.fetchConversation(id: id) }
@@ -124,6 +152,7 @@ private final class SplitPositionProbe: NSView {
 struct WorkspaceHeader: View {
     let sidebarVisible: Bool
     var onToggleSidebar: () -> Void
+    var showingRoutine = false
 
     var body: some View {
         HStack(spacing: AppSpacing.l) {
@@ -136,7 +165,7 @@ struct WorkspaceHeader: View {
             }
             Spacer()
             HStack(spacing: AppSpacing.xs) {
-                Text("Chat")
+                Text(showingRoutine ? "Routine" : "Chat")
                     .foregroundStyle(Color.textPrimary)
                     .padding(.horizontal, AppSpacing.m)
                     .padding(.vertical, AppSpacing.s)

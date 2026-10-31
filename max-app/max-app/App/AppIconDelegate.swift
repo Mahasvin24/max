@@ -13,6 +13,31 @@ final class AppIconDelegate: NSObject, NSApplicationDelegate, UNUserNotification
         NSApp.applicationIconImage = image
     }
 
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse
+    ) async {
+        if response.actionIdentifier == UNNotificationDefaultActionIdentifier || response.actionIdentifier == "routine.night.open",
+           let conversationID = response.notification.request.content.userInfo["conversation_id"] as? Int {
+            await MainActor.run { RoutineStore.shared.requestedConversationID = conversationID }
+        }
+        if response.notification.request.content.categoryIdentifier == "routine.windDown" {
+            if response.actionIdentifier == "routine.night.snooze",
+               let day = response.notification.request.content.userInfo["night_day"] as? String {
+                await RoutineStore.shared.snoozeNight(day)
+            }
+            return // A start cue never marks habits completed or assumes the user is asleep.
+        }
+        guard response.notification.request.content.categoryIdentifier == "routine",
+              let ids = response.notification.request.content.userInfo["occurrence_ids"] as? [Int],
+              !ids.isEmpty else { return }
+        switch response.actionIdentifier {
+        case "routine.done": await RoutineStore.shared.act(ids, "done")
+        case "routine.snooze": await RoutineStore.shared.act(ids, "snooze")
+        default: break // Dismissing a notification never completes a habit.
+        }
+    }
+
     private func migrateMenuBarItemPositionIfNeeded() {
         let defaults = UserDefaults.standard
         guard !defaults.bool(forKey: Constants.MenuBar.migrationDefaultsKey) else { return }

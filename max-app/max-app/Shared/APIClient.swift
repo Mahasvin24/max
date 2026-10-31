@@ -77,6 +77,34 @@ nonisolated struct APIClient {
             var conversationId: Int
         }
 
+        private struct StreamFailure: Decodable {
+            var message: String
+        }
+
+        /// Error events terminate the request; they are never assistant text or a successful reply.
+        static func decodeStreamEvent(name: String?, payload: String) throws -> StreamEvent {
+            guard name == "conversation" || name == "done" || name == "error" else {
+                return .chunk(payload)
+            }
+            let data = Data(payload.utf8)
+            let decoder = JSONDecoder()
+            decoder.keyDecodingStrategy = .convertFromSnakeCase
+            if name == "error" {
+                let failure: StreamFailure
+                do { failure = try decoder.decode(StreamFailure.self, from: data) }
+                catch { throw APIError.decodingFailed(underlyingError: error) }
+                throw APIError.agentResponseFailed(failure.message)
+            }
+            do {
+                if name == "conversation" {
+                    return .conversation(try decoder.decode(ConversationSelection.self, from: data).conversationId)
+                }
+                return .done(try decoder.decode(MessageResponse.self, from: data))
+            } catch {
+                throw APIError.decodingFailed(underlyingError: error)
+            }
+        }
+
         /// `POST /messages`, streamed — the agent's reply arrives piece by
         /// piece over Server-Sent Events instead of as one JSON body.
         ///
@@ -121,26 +149,14 @@ nonisolated struct APIClient {
                             throw APIError.requestFailed(statusCode: httpResponse.statusCode, message: nil)
                         }
 
+                        var receivedDone = false
                         try await parseSSE(bytes) { name, payload in
-                            guard name == "conversation" || name == "done" else {
-                                continuation.yield(.chunk(payload))
-                                return
-                            }
-                            guard let data = payload.data(using: .utf8) else {
-                                throw APIError.decodingFailed(underlyingError: APIError.invalidURL)
-                            }
-                            let decoder = JSONDecoder()
-                            decoder.keyDecodingStrategy = .convertFromSnakeCase
-                            do {
-                                if name == "conversation" {
-                                    let selection = try decoder.decode(ConversationSelection.self, from: data)
-                                    continuation.yield(.conversation(selection.conversationId))
-                                } else {
-                                    continuation.yield(.done(try decoder.decode(MessageResponse.self, from: data)))
-                                }
-                            } catch {
-                                throw APIError.decodingFailed(underlyingError: error)
-                            }
+                            let event = try decodeStreamEvent(name: name, payload: payload)
+                            if case .done = event { receivedDone = true }
+                            continuation.yield(event)
+                        }
+                        guard receivedDone else {
+                            throw APIError.agentResponseFailed("The reply was interrupted. Any completed routine changes were kept. Please try again.")
                         }
                         continuation.finish()
                     } catch {
@@ -210,7 +226,7 @@ nonisolated struct APIClient {
     }
 
     /// Builds the URL, sends the request, checks the status code, decodes the body.
-    private static func request<Input: Encodable, Output: Decodable>(
+    static func request<Input: Encodable, Output: Decodable>(
         _ method: Method,
         _ path: String,
         query: [URLQueryItem] = [],
@@ -271,7 +287,7 @@ nonisolated struct APIClient {
 
     /// Same as above, for requests without a body.
     private struct EmptyBody: Encodable {}
-    private static func request<Output: Decodable>(
+    static func request<Output: Decodable>(
         _ method: Method,
         _ path: String,
         query: [URLQueryItem] = []
