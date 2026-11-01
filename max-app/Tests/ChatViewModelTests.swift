@@ -132,6 +132,38 @@ struct ChatViewModelTests {
         #expect(model.lastSubmittedMessageID == 3)
     }
 
+    @Test func completedHistoryDoesNotDuplicateBufferedStreamingReply() async throws {
+        let source = TestStream()
+        let conversation = Conversation(conversationId: 42, title: "Existing conversation")
+        let history = [
+            MessageResponse(conversationId: 42, id: 1, role: "user", content: "Earlier question", createdAt: ""),
+            MessageResponse(conversationId: 42, id: 2, role: "assistant", content: "Same answer", createdAt: ""),
+            MessageResponse(conversationId: 42, id: 3, role: "user", content: "Follow-up", createdAt: ""),
+            MessageResponse(conversationId: 42, id: 4, role: "assistant", content: "Same answer", createdAt: "")
+        ]
+        let model = ChatViewModel(
+            loadConversationList: { ConversationList(conversations: [conversation], count: 1) },
+            // A fast or buffered server has saved the reply before this GET returns.
+            loadMessages: { _ in history },
+            streamMessage: { _, _ in source.stream })
+        let task = Task { await model.sendMessage(text: "Follow-up") }
+        try await eventually { model.isAwaitingResponse }
+        source.continuation.yield(.conversation(42))
+        source.continuation.yield(.chunk("Same"))
+        try await eventually { model.messages.last?.content == "Same" }
+        let streamingIDs = model.messages.map(\.id)
+        let streamingContents = model.messages.map(\.content)
+        source.continuation.yield(.chunk(" answer"))
+        source.continuation.yield(.done(history[3]))
+        source.continuation.finish()
+        await task.value
+        #expect(streamingIDs.count == 4)
+        #expect(Array(streamingIDs.prefix(3)) == [1, 2, 3])
+        #expect(streamingContents == ["Earlier question", "Same answer", "Follow-up", "Same"])
+        #expect(model.messages.map(\.id) == [1, 2, 3, 4])
+        #expect(model.lastSubmittedMessageID == 3)
+    }
+
     @Test func failurePreservesPartialReplyAndUnlocksComposer() async throws {
         let source = TestStream()
         let model = model(source)

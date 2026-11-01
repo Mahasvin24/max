@@ -157,10 +157,18 @@ final class ChatViewModel {
                     do {
                         let history = try await loadMessages(conversationID)
                         guard conversationRequestID == requestID, !Task.isCancelled else { return }
-                        messages = history
-                        lastSubmittedMessageID = history.last(where: \.isFromUser)?.id
-                        assistantIndex = nil
-                        loadedSelectedHistory = true
+                        // History can already contain the completed reply when the
+                        // stream is buffered or the provider finishes before this GET.
+                        // Keep prior turns and the submitted user row; the current
+                        // assistant reply belongs exclusively to the stream below.
+                        if let submittedIndex = history.lastIndex(where: {
+                            $0.isFromUser && $0.content == outgoing
+                        }) {
+                            messages = Array(history.prefix(through: submittedIndex))
+                            lastSubmittedMessageID = history[submittedIndex].id
+                            assistantIndex = nil
+                            loadedSelectedHistory = true
+                        }
                     } catch {
                         guard conversationRequestID == requestID, !Task.isCancelled else { return }
                         lastError = error.localizedDescription
