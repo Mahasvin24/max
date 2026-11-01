@@ -65,6 +65,37 @@ struct RoutineModelsTests {
         #expect(!done.isExpiredSnooze(at: now))
     }
 
+    @Test func switchingBackendDoesNotReplayLegacyLocalActions() throws {
+        let suite = "RoutinePersistenceTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let localAction = RoutineAction(occurrenceIds: [12], action: "done", until: nil)
+        defaults.set(try JSONEncoder().encode([localAction]), forKey: "routineQueuedActions")
+        let cloud = RoutinePersistence(defaults: defaults, backendURL: "https://riddlist.pythonanywhere.com")
+        #expect(cloud.loadQueue().isEmpty)
+        #expect(defaults.data(forKey: "routineQueuedActions") != nil)
+        let local = RoutinePersistence(defaults: defaults, backendURL: "http://127.0.0.1:8000")
+        #expect(local.loadQueue().first?.occurrenceIds == [12])
+        local.saveQueue([])
+        #expect(local.loadQueue().isEmpty) // Do not reimport the original legacy queue.
+    }
+
+    @Test func queuesAndNotificationReceiptsStayWithTheirBackend() throws {
+        let suite = "RoutinePersistenceTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let local = RoutinePersistence(defaults: defaults, backendURL: "http://127.0.0.1:8000")
+        let cloud = RoutinePersistence(defaults: defaults, backendURL: "https://riddlist.pythonanywhere.com")
+        local.saveQueue([RoutineAction(occurrenceIds: [12], action: "done", until: nil)])
+        local.saveDelivered(["notice-1"])
+        #expect(cloud.loadQueue().isEmpty)
+        #expect(cloud.loadDelivered().isEmpty)
+        cloud.saveQueue([RoutineAction(occurrenceIds: [99], action: "skip", until: nil)])
+        #expect(local.loadQueue().first?.occurrenceIds == [12])
+        let reopened = RoutinePersistence(defaults: defaults, backendURL: "https://riddlist.pythonanywhere.com/")
+        #expect(reopened.loadQueue().first?.occurrenceIds == [99])
+    }
+
     @Test func backendFractionalAndNonfractionalDatesParse() {
         #expect(RoutineDate.parse("2030-01-07T09:10:00.123456+00:00") != nil)
         #expect(RoutineDate.parse("2030-01-07T09:10:00+00:00") != nil)

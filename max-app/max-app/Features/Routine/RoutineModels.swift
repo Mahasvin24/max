@@ -111,6 +111,40 @@ struct RoutineAction: Codable {
     }
 }
 
+/// IDs belong to one backend database; never replay a local action on a hosted server.
+struct RoutinePersistence {
+    let defaults: UserDefaults
+    let backendURL: String
+
+    private var backend: String { backendURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")) }
+    private var queueKey: String { "routineQueuedActions:\(backend)" }
+    private var noticesKey: String { "routineNoticeIDs:\(backend)" }
+
+    func loadQueue() -> [RoutineAction] {
+        var data = defaults.data(forKey: queueKey)
+        // The original unscoped queue belonged to the local development backend.
+        // Keep it there, including when the hosted database reuses the same IDs.
+        let host = URL(string: backend)?.host
+        if data == nil, host == "127.0.0.1" || host == "localhost" {
+            data = defaults.data(forKey: "routineQueuedActions")
+            if let data { defaults.set(data, forKey: queueKey) }
+        }
+        return data.flatMap { try? JSONDecoder().decode([RoutineAction].self, from: $0) } ?? []
+    }
+
+    func saveQueue(_ actions: [RoutineAction]) {
+        defaults.set(try? JSONEncoder().encode(actions), forKey: queueKey)
+    }
+
+    func loadDelivered() -> Set<String> {
+        Set(defaults.stringArray(forKey: noticesKey) ?? [])
+    }
+
+    func saveDelivered(_ identifiers: Set<String>) {
+        defaults.set(Array(identifiers.sorted().suffix(1000)), forKey: noticesKey)
+    }
+}
+
 struct RoutineID: Decodable { var id: Int }
 struct RoutineStatus: Decodable { var status: String }
 

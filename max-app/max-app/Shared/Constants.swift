@@ -16,7 +16,7 @@ struct Constants {
     // nonisolated: APIClient runs off the main actor, so it must be able to
     // read this without hopping back to MainActor.
     nonisolated struct API {
-        static let baseURL = "http://127.0.0.1:8000"
+        static let baseURL = "https://riddlist.pythonanywhere.com"
     }
 
     struct MenuBar {

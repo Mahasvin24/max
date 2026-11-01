@@ -16,12 +16,13 @@ final class RoutineStore {
     private var refreshing = false
     private var delivered: Set<String>
     private var queued: [RoutineAction]
+    private let persistence: RoutinePersistence
 
     private init() {
-        delivered = Set(UserDefaults.standard.stringArray(forKey: "routineNoticeIDs") ?? [])
-        queued = (UserDefaults.standard.data(forKey: "routineQueuedActions")).flatMap {
-            try? JSONDecoder().decode([RoutineAction].self, from: $0)
-        } ?? []
+        let persistence = RoutinePersistence(defaults: .standard, backendURL: Constants.API.baseURL)
+        self.persistence = persistence
+        delivered = persistence.loadDelivered()
+        queued = persistence.loadQueue()
     }
 
     func start() {
@@ -99,7 +100,7 @@ final class RoutineStore {
     }
 
     private func persistQueue() {
-        UserDefaults.standard.set(try? JSONEncoder().encode(queued), forKey: "routineQueuedActions")
+        persistence.saveQueue(queued)
     }
 
     func snoozeNight(_ day: String) async {
@@ -153,7 +154,7 @@ final class RoutineStore {
                         throw error
                     }
                     delivered.insert(notice.id)
-                    UserDefaults.standard.set(Array(delivered.sorted().suffix(1000)), forKey: "routineNoticeIDs")
+                    persistence.saveDelivered(delivered)
                 }
                 try await APIClient.Routines.ack(notice.id)
             }
