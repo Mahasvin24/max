@@ -5,20 +5,17 @@ import json
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
-from types import SimpleNamespace, ModuleType
+from types import SimpleNamespace
 from unittest.mock import patch, MagicMock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 os.environ.setdefault('GROQ_API_KEY', 'test-placeholder')
-# Chat integration needs neither the routing checkpoint nor its model-loading thread.
-sys.modules.setdefault('agent.system_one', ModuleType('agent.system_one'))
 import config
 from database import routines as db, night, tables, conversations, messages
 from agent import llm
 from agent import routine_tools
 from routers import routines, chat
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
+from main import create_app
 from groq.types.chat import ChatCompletionChunk
 
 NOW = datetime(2030,1,7,9,10,tzinfo=timezone.utc)  # Monday
@@ -37,10 +34,9 @@ class RoutineTests(unittest.TestCase):
         self.group = db.snapshot()['groups'][0]['id']
         self.habit = db.save_habit(dict(group_id=self.group,name='Brush teeth',weekdays=list(range(7)),medication=False,due_time='9:00 AM'))['id']
         self.occurrence = db.snapshot()['occurrences'][0]['id']
-        self.app = FastAPI()
-        self.app.include_router(routines.router)
-        self.app.include_router(chat.router)
-        self.client = TestClient(self.app)
+        self.app = create_app()
+        self.app.testing = True
+        self.client = self.app.test_client()
 
     def tearDown(self):
         self.clock.stop()
@@ -121,7 +117,7 @@ class RoutineTests(unittest.TestCase):
         self.assertEqual(self.client.post('/routines/groups',json=dict(name='Night',start_time='22:00',end_time='08:00')).status_code,422)
         self.assertEqual(self.client.post('/routines/habits',json=dict(group_id=self.group,name='Bad days',weekdays=[9])).status_code,422)
         self.assertEqual(self.client.post('/routines/actions',json=dict(occurrence_ids=[self.occurrence],action='snooze',until='2030-01-07T10:00:00')).status_code,422)
-        saved=self.client.post('/routines/memory',json=dict(fact='Sick',expires_at=db.midnight(),pause_ordinary=True)).json()
+        saved=self.client.post('/routines/memory',json=dict(fact='Sick',expires_at=db.midnight(),pause_ordinary=True)).get_json()
         self.assertEqual(self.client.put('/routines/memory/'+str(saved['id']),json=dict(fact='Better',pause_ordinary=False)).status_code,200)
         self.client.delete('/routines/memory/'+str(saved['id']))
         self.assertEqual(db.snapshot()['memory'],[])
@@ -394,7 +390,7 @@ class RoutineTests(unittest.TestCase):
     def post_chat(self, provider, content='Please remember that I am sick today'):
         conversation = conversations.create('Existing chat')
         with patch.object(llm,'client',provider):
-            response = self.client.post('/messages',json={'conversation':conversation,'content':content})
+            response = self.client.post('/messages',json={'conversation':conversation,'content':content}, buffered=True)
         return response, conversation
 
     def test_complete_tool_json_then_real_final_chat_sse(self):
@@ -438,7 +434,7 @@ class RoutineTests(unittest.TestCase):
         self.assertIn('event: done',response.text)
         self.assertEqual(len([g for g in db.snapshot()['groups'] if g['name']=='After lunch']),1)
 
-    def test_exhausted_provider_failure_is_an_error_event_not_asgi_crash(self):
+    def test_exhausted_provider_failure_is_an_error_event_not_stream_crash(self):
         import httpx
         from groq import APIError as GroqAPIError
         failure = GroqAPIError('Failed to parse tool call arguments as JSON',request=httpx.Request('POST','https://api.groq.com/openai/v1/chat/completions'),body={'code':'tool_use_failed'})

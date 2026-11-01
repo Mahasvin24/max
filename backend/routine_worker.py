@@ -144,3 +144,11 @@ async def run():
         except Exception:
             log.exception('Agent wake failed')
         await asyncio.sleep(30)
+
+
+if __name__ == '__main__':
+    import database
+    logging.basicConfig(level=logging.INFO)
+    database.tables.create_tables()
+    db.initialize()
+    asyncio.run(run())

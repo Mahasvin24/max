@@ -5,11 +5,9 @@ import json
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
-from types import ModuleType
 from unittest.mock import patch
 sys.path.insert(0,os.path.dirname(os.path.dirname(__file__)))
 os.environ.setdefault('GROQ_API_KEY','test-placeholder')
-sys.modules.setdefault('agent.system_one',ModuleType('agent.system_one'))
 import config
 from database import routines as db, memory, proactive, messages, conversations
 from agent import llm, routine_tools

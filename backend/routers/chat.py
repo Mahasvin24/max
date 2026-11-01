@@ -1,18 +1,19 @@
-from fastapi import APIRouter, HTTPException
-from fastapi.responses import StreamingResponse
+from flask import Blueprint, Response
+from werkzeug.exceptions import NotFound
+from http_validation import body, query
 import json
 import time
 import logging
 
 import agent
 import database as db
-from schemas import Conversation, ConversationList, Message, MessageResponse
+from schemas import Conversation, Message, MessageResponse
 
-router = APIRouter()
+router = Blueprint("chat", __name__)
 log = logging.getLogger(__name__)
 
 """ List of all conversation ids """
-@router.get("/conversations", response_model=ConversationList)
+@router.get("/conversations")
 def fetch_conversation_history():
     conversations = db.conversations.list_all()
     return {
@@ -22,18 +23,22 @@ def fetch_conversation_history():
 
 """ Delete a conversation """
 @router.delete("/conversations")
-def delete_conversation(conversation_id: int):
+def delete_conversation():
+    conversation_id = query("conversation_id")
     db.conversations.delete(conversation_id)
     return {"status": "ok"}
 
 """ Get sequences of messages for a conversation """
 @router.get("/messages")
-def get_messages_for_conversation(conversation_id: int):
+def get_messages_for_conversation():
+    conversation_id = query("conversation_id")
     return db.messages.list_for_conversation(conversation_id)
 
 """ Send a message and get agent response. """
 @router.post("/messages")
-def message_agent(message: Message):
+@body(Message)
+def message_agent(body: Message):
+    message = body
     # Create new conversation conversation_id == -1
     conv_id = message.conversation.conversation_id
     is_new = conv_id == -1
@@ -51,7 +56,7 @@ def message_agent(message: Message):
 
     # Invalid conversation id case
     if not db.conversations.exists(conv_id):
-        raise HTTPException(status_code=404, detail=f"Conversation {conv_id} not found.")
+        raise NotFound(description=f"Conversation {conv_id} not found.")
 
     # add user message to table
     user_message = db.messages.create(conv_id, "user", message.content)
@@ -70,8 +75,7 @@ def message_agent(message: Message):
         
         pieces = []
         # Tool JSON resolves before the final raw Groq content stream starts.
-        # StreamingResponse has already sent HTTP 200, so failures need an SSE
-        # error event rather than an exception that tears down the ASGI response.
+        # Headers have already been sent, so failures need a terminal SSE event.
         try:
             for chunk in agent.llm.message(messages=messages):
                 if not chunk.choices:
@@ -105,7 +109,8 @@ def message_agent(message: Message):
         # final return with metadata
         yield sse_format(data=MessageResponse(**obj).model_dump_json(), event="done")
 
-    return StreamingResponse(stream(messages), media_type="text/event-stream")
+    return Response(stream(messages), mimetype="text/event-stream",
+                    headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 """
 -----  Helper(s)  -----

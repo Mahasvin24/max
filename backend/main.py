@@ -1,32 +1,24 @@
-from fastapi import FastAPI
-from routers import chat, routines
-from contextlib import asynccontextmanager
-import asyncio
-import routine_worker
-from database import routines as routine_db
-import database
+"""Flask WSGI entry point. Run the scheduler separately with routine_worker.py."""
+from flask import Flask
+from werkzeug.exceptions import HTTPException
 
-@asynccontextmanager
-async def lifespan(app):
+import database
+from database import routines as routine_db
+from http_validation import http_error
+from routers import chat, routines
+
+
+def create_app():
     database.tables.create_tables()
     routine_db.initialize()
-    task = asyncio.create_task(routine_worker.run())
-    try:
-        yield
-    finally:
-        task.cancel()
-        try:
-            await task
-        except asyncio.CancelledError:
-            pass
+    app = Flask(__name__)
+    app.json.sort_keys = False
+    app.register_error_handler(HTTPException, http_error)
+    app.register_blueprint(chat.router)
+    app.register_blueprint(routines.router)
 
-app = FastAPI(lifespan=lifespan)
+    @app.get('/health')
+    def health_check():
+        return {'status': 'ok'}
 
-@app.get("/health")
-def health_check():
-    return {"status": "ok"}
-
-app.include_router(chat.router)
-
-
-app.include_router(routines.router)
+    return app

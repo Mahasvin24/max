@@ -1,1 +1,4 @@
 **/__pycache__/
+backend/.env
+backend/.venv/
+*.agent.lock

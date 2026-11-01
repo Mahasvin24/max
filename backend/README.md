@@ -1,32 +1,97 @@
-FastAPI backend for Max.
+Flask backend for Max (Python 3.12+).
 
-Run these commands from the `backend` directory using the project's virtual
-environment:
-
-```sh
-source .venv/bin/activate
-fastapi dev
-```
-
-You can also run `.venv/bin/fastapi dev` without activating the environment.
-Using the project's environment avoids picking up a globally installed
-`fastapi` command that may lack the CLI dependencies.
-
-For a fresh checkout, create the environment and install dependencies first:
+Run from `backend/`:
 
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
+cp .env.example .env
+# Set GROQ_API_KEY in .env, then:
+.venv/bin/flask --app main:create_app run --port 8000 --debug
 ```
 
-The `fastapi[standard]` dependency includes the development CLI. Configure
-`GROQ_API_KEY` in `.env` and provide the Laya checkpoint in `models/laya` for
-chat requests. The health endpoint is available at `http://127.0.0.1:8000/health`.
+The health endpoint is `http://127.0.0.1:8000/health`. In a second terminal,
+start the reminder/heartbeat worker:
+
+```sh
+.venv/bin/python routine_worker.py
+```
+
+The web process initializes tables but does not launch a scheduler or local model.
+The worker is a separate process; run one copy. Both load `backend/.env` using an
+absolute path, independent of their working directory. `MAX_DATABASE` can select
+an absolute SQLite file path (its parent directory must already exist); both
+processes must use the same file. Otherwise `backend/database/data.db` is used.
+Foreground/background agent turns share an advisory lock file next to the database
+(`.agent.lock` suffix), so the worker still yields while chat streams across
+processes. The directory must be writable. This uses Unix file locking, matching
+macOS/Linux hosting.
+Back up an existing database before deployment and stop writers while copying it.
+
+Conversation routing uses Groq by default, avoiding a local model checkpoint,
+Torch, and Transformers on the host. A routing failure creates a new conversation;
+chat still uses the normal streaming agent. For the optional local Laya router,
+install `requirements-laya.txt`, provide `models/laya`, and set
+`MAX_CONVERSATION_ROUTER=laya`. Laya loads lazily on the first routing request.
+
+## Deploy on PythonAnywhere
+
+1. Upload/clone the repository to `/home/YOUR_USERNAME/max`. In a Bash console:
+
+   ```sh
+   cd /home/YOUR_USERNAME/max/backend
+   python3.13 -m venv .venv
+   .venv/bin/python -m pip install -r requirements.txt
+   cp .env.example .env
+   ```
+
+   Set `GROQ_API_KEY` in `.env`. Use an available Python version >=3.12 and select
+   that same version in the Web tab. If you want existing history, transfer your
+   SQLite database before starting the app; otherwise an empty one initializes.
+
+2. In **Web → Add a new web app → Manual configuration**, set the virtualenv to
+   `/home/YOUR_USERNAME/max/backend/.venv`. Replace the Web tab's WSGI file with:
+
+   ```python
+   import sys
+
+   backend_path = '/home/YOUR_USERNAME/max/backend'
+   if backend_path not in sys.path:
+       sys.path.insert(0, backend_path)
+
+   from wsgi import application
+   ```
+
+   Reload the web app and visit `https://YOUR_USERNAME.pythonanywhere.com/health`.
+   Do not run the Flask development server to serve the deployed app.
+   See [PythonAnywhere's Flask setup guide](https://help.pythonanywhere.com/pages/Flask/).
+
+3. For proactive reminders, add an **Always-on task** with this command:
+
+   ```sh
+   /home/YOUR_USERNAME/max/backend/.venv/bin/python -u /home/YOUR_USERNAME/max/backend/routine_worker.py
+   ```
+
+   Always-on tasks require a paid account. Without the worker, chat and manual
+   routine actions work, but background check-ins do not run. Restart the task
+   when deploying worker changes. See [Always-on tasks](https://help.pythonanywhere.com/pages/AlwaysOnTasks/).
+
+4. Set `Constants.API.baseURL` in `max-app/max-app/Shared/Constants.swift` to the
+   HTTPS URL above and rebuild the macOS app. The app must still run for native
+   notification banners. Health alone does not verify Groq connectivity: send a
+   chat message and check `/routines` and notification polling after deployment.
+   Free accounts restrict outbound hosts, so verify Groq access for your account;
+   see [PythonAnywhere's outbound access rules](https://help.pythonanywhere.com/pages/403ForbiddenError/).
+
+Chat remains SSE (`conversation`, text chunks, then `done` or `error`), with cache
+and proxy-buffering disabled by response headers. A streaming reply occupies a
+WSGI worker until it finishes; size web workers for simultaneous chat/poll requests.
+Actual proxy streaming and host connectivity must be checked on the deployed site.
 
 ## Routines
 
-Starting FastAPI creates the additive routine tables and starts a 30-second
-scheduler. No database reset is needed. The macOS app polls the notification
+Creating the Flask app creates the additive routine tables. The separate worker
+checks for work every 30 seconds. No database reset is needed. The macOS app polls the notification
 outbox every 15 seconds while running, including when its window is closed.
 Both processes must run for v1 reminders; macOS notification permission is also
 required. This does not schedule remote or phone notifications.
@@ -37,7 +102,8 @@ snapshots, active memory, and settings. Group/habit creation and editing use
 `POST /routines/actions` accepts occurrence IDs and done/snooze/skip; snooze
 requires an absolute timestamp with a timezone. `/routines/memory` supports
 create/edit/delete; `/routines/settings` updates timezone, quiet-hours end and
-cutoff. Full request schemas are available in FastAPI's `/docs`.
+cutoff. Request schemas live in `routine_models.py`; JSON validation errors return HTTP
+422 with a `detail` field. Flask does not provide the former automatic `/docs`.
 
 Schedules use IANA timezones. HTTP/database weekdays use Monday=0 through
 Sunday=6; the agent tool accepts weekday names and converts them to avoid
@@ -112,7 +178,7 @@ generation execute; earlier successful tool results are retained rather than
 replayed. The final answer still streams as normal text with tools omitted.
 
 If recovery fails, `/messages` emits an SSE `error` event instead of crashing the
-ASGI response or reporting `done`. The app ends its loading state and explains
+streaming response or reporting `done`. The app ends its loading state and explains
 that already completed routine changes were kept. Rebuild the app alongside the
 backend update to enable this error-event handling.
 
