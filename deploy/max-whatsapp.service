@@ -1,0 +1,15 @@
+[Unit]
+Description=Max WhatsApp bridge
+After=network-online.target max-web.service
+
+[Service]
+User=max
+Group=max
+WorkingDirectory=/opt/max/whatsapp
+EnvironmentFile=/etc/max.env
+ExecStart=/usr/bin/node /opt/max/whatsapp/bridge.mjs
+Restart=on-failure
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

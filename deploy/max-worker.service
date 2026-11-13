@@ -1,0 +1,14 @@
+[Unit]
+Description=Max scheduler
+After=network-online.target max-web.service
+
+[Service]
+User=max
+Group=max
+WorkingDirectory=/opt/max/backend
+EnvironmentFile=/etc/max.env
+ExecStart=/opt/max/backend/.venv/bin/python routine_worker.py
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

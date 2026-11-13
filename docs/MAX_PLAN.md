@@ -1,9 +1,7 @@
 # Max: Product and Implementation Plan
 
-> **Status:** Product scope baseline; first implementation milestone completed locally.
-> Most capabilities below remain targets. See the implementation status for what exists.
-> The user explicitly authorized the durable goals/tasks milestone; this does not
-> authorize implementation of the remaining product or deployment.
+> **Status:** Product scope baseline with the remaining trial features implemented locally.
+> Live integration and physical-device acceptance are pending. Droplet provisioning is deferred.
 >
 > **Decision baseline:** User interview, November 12, 2026.
 
@@ -27,22 +25,18 @@ Later parts may reveal questions that require revising Part 1. Record those
 changes explicitly. Do not describe a candidate library or architectural sketch
 as a settled implementation choice.
 
-## Implementation status — November 12, 2026
+## Implementation status
 
-[Milestone 1: durable goals and tasks](WORK_MILESTONE.md) is implemented and
-verified locally. Chat and the macOS Goals workspace share persistent goals,
-standalone/linked tasks, precise deadlines, explicit outcomes, and change history.
-Records survive conversation deletion and restarts. Automated checks passed
-(72 backend tests, 36 Swift tests, and an Xcode build), along with a synthetic
-live Claude acceptance check using a temporary database.
+The original [durable goals and tasks milestone](WORK_MILESTONE.md) remains the
+work-data foundation. Max now has versioned plan agreement, progress and memory
+queries, a Google Calendar adapter, scheduled outreach, the Baileys bridge,
+and a SwiftUI iPhone target alongside the Mac app. See the [trial runbook](TRIAL_RUNBOOK.md)
+for setup and live acceptance. The milestone write-up describes the original
+slice and its validation.
 
-This is not the full planning or accountability system. Formal draft plans,
-trends/baselines, automatic task reminders, calendar/time-blocking integration,
-WhatsApp, the iPhone app, attendance, memory consolidation, and deployment remain
-future work. The live acceptance run consumed approximately 100k input tokens by
-the user's measurement; model usage instrumentation and context/tool selection
-need attention before expanding the tool surface. Details and limitations are in
-the milestone document.
+The parts table records the original documentation and research sequence.
+Feature implementation followed the trial build order and does not require
+each of those design sections to be rewritten first.
 
 ## Part 1 — Product contract
 

@@ -1,0 +1,14 @@
+[Unit]
+Description=Max Flask API
+After=network-online.target
+
+[Service]
+User=max
+Group=max
+WorkingDirectory=/opt/max/backend
+EnvironmentFile=/etc/max.env
+ExecStart=/opt/max/backend/.venv/bin/gunicorn --bind 127.0.0.1:8000 --workers 1 --threads 4 --timeout 180 wsgi:application
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
