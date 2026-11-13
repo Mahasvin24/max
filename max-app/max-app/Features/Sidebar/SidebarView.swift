@@ -5,8 +5,9 @@ struct SidebarView: View {
     let conversations: [Conversation]
     let selection: Int?
     var status: ChatViewModel.FetchStatus = .success
-    var showingRoutine = false
+    var destination: WorkspaceDestination = .chat
     var onRoutine: () -> Void = {}
+    var onGoals: () -> Void = {}
     var onNewChat: () -> Void
     var onSelect: (Int) -> Void
     var onDelete: (Conversation) -> Void
@@ -36,17 +37,22 @@ struct SidebarView: View {
                         Button(action: onNewChat) {
                             Label("New chat", systemImage: "square.and.pencil")
                         }
-                        .buttonStyle(RowButtonStyle(isSelected: selection == nil && !showingRoutine,
+                        .buttonStyle(RowButtonStyle(isSelected: selection == nil && destination == .chat,
                                                           isFocused: focusedID == Conversation.newId))
                         .focused($focusedID, equals: Conversation.newId)
-                        .accessibilityAddTraits(selection == nil && !showingRoutine ? .isSelected : [])
+                        .accessibilityAddTraits(selection == nil && destination == .chat ? .isSelected : [])
                         .id(Conversation.newId)
 
                         Button(action: onRoutine) { Label("Routine", systemImage: "checklist") }
-                            .buttonStyle(RowButtonStyle(isSelected: showingRoutine))
+                            .buttonStyle(RowButtonStyle(isSelected: destination == .routine))
                             .focused($focusedID, equals: -2)
-                            .accessibilityAddTraits(showingRoutine ? .isSelected : [])
+                            .accessibilityAddTraits(destination == .routine ? .isSelected : [])
                             .id(-2)
+                        Button(action: onGoals) { Label("Goals", systemImage: "target") }
+                            .buttonStyle(RowButtonStyle(isSelected: destination == .goals))
+                            .focused($focusedID, equals: -3)
+                            .accessibilityAddTraits(destination == .goals ? .isSelected : [])
+                            .id(-3)
                         unavailableRow("Plugins", systemImage: "puzzlepiece.extension")
 
                         Text("Recents")
@@ -59,7 +65,7 @@ struct SidebarView: View {
                         ForEach(conversations) { conversation in
                             ConversationRow(
                                 conversation: conversation,
-                                isSelected: !showingRoutine && selection == conversation.id,
+                                isSelected: destination == .chat && selection == conversation.id,
                                 isFocused: focusedID == conversation.id,
                                 onSelect: { onSelect(conversation.id) },
                                 onDelete: { pendingDeletion = conversation }
@@ -131,11 +137,12 @@ struct SidebarView: View {
 
     private func moveSelection(_ direction: MoveCommandDirection) {
         guard direction == .up || direction == .down else { return }
-        let ids = [Conversation.newId, -2] + conversations.map(\.id)
+        let ids = [Conversation.newId, -2, -3] + conversations.map(\.id)
         let current = ids.firstIndex(of: focusedID ?? selection ?? Conversation.newId) ?? 0
         let index = min(max(current + (direction == .down ? 1 : -1), 0), ids.count - 1)
         focusedID = ids[index]
         if ids[index] == -2 { onRoutine() }
+        else if ids[index] == -3 { onGoals() }
         else if ids[index] == Conversation.newId { onNewChat() }
         else { onSelect(ids[index]) }
     }

@@ -10,11 +10,11 @@ let package = Package(
             name: "MaxChatState",
             path: "max-app",
             exclude: [
-                "App", "Assets.xcassets", "ContentView.swift",
-                "Features/BreakTimer", "Features/Routine/RoutineScreen.swift", "Features/Routine/RoutineStore.swift", "Features/Sidebar", "Features/Chat/ChatScreen.swift",
+                "App", "AppIcon.icon", "Assets.xcassets", "ContentView.swift",
+                "Features/Work/WorkScreen.swift", "Features/BreakTimer", "Features/Routine/RoutineScreen.swift", "Features/Routine/RoutineStore.swift", "Features/Sidebar", "Features/Chat/ChatScreen.swift",
                 "Features/Chat/Components", "Shared/DesignSystem"
             ],
-            sources: ["Features/Chat/ChatViewModel.swift", "Shared/APIClient.swift",
+            sources: ["Features/Work/WorkModels.swift", "Features/Work/WorkStore.swift", "Shared/WorkspaceNavigation.swift", "Features/Chat/ChatViewModel.swift", "Shared/APIClient.swift",
                       "Features/Routine/RoutineModels.swift", "Shared/Schemas.swift", "Shared/Errors.swift", "Shared/Constants.swift"],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),

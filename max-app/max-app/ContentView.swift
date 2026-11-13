@@ -5,10 +5,9 @@ import SwiftUI
 /// Window-local state and feature wiring. The break timer lives at app scope.
 struct ContentView: View {
     @State private var viewModel = ChatViewModel()
-    @State private var draft = ""
-    @State private var showingRoutine = false
+    @State private var navigation = WorkspaceNavigation()
+    @State private var workStore = WorkStore()
     @State private var sidebarVisible = true
-    @State private var focusRequest = 0
 
     var body: some View {
         HSplitView {
@@ -17,8 +16,9 @@ struct ContentView: View {
                     conversations: viewModel.conversationList.conversations,
                     selection: viewModel.conversation.isNew ? nil : viewModel.conversation.id,
                     status: viewModel.conversationListStatus,
-                    showingRoutine: showingRoutine,
-                    onRoutine: { showingRoutine = true },
+                    destination: navigation.destination,
+                    onRoutine: { navigation.show(.routine) },
+                    onGoals: { navigation.show(.goals) },
                     onNewChat: newChat,
                     onSelect: selectConversation,
                     onDelete: { conversation in
@@ -34,14 +34,14 @@ struct ContentView: View {
             }
 
             VStack(spacing: 0) {
-                WorkspaceHeader(sidebarVisible: sidebarVisible, onToggleSidebar: toggleSidebar, showingRoutine: showingRoutine)
-                if showingRoutine {
-                    RoutineScreen(onTalkToMax: {
-                        showingRoutine = false
-                        focusRequest += 1
-                    })
-                } else {
-                    ChatScreen(viewModel: viewModel, text: $draft, focusRequest: focusRequest)
+                WorkspaceHeader(sidebarVisible: sidebarVisible, onToggleSidebar: toggleSidebar, destination: navigation.destination)
+                switch navigation.destination {
+                case .routine:
+                    RoutineScreen(onTalkToMax: { navigation.show(.chat) })
+                case .goals:
+                    WorkScreen(store: workStore, onTalkToMax: { navigation.show(.chat) })
+                case .chat:
+                    ChatScreen(viewModel: viewModel, text: $navigation.draft, focusRequest: navigation.focusRequest)
                 }
             }
             .frame(minWidth: 580, maxWidth: .infinity, maxHeight: .infinity)
@@ -65,7 +65,7 @@ struct ContentView: View {
         .onChange(of: RoutineStore.shared.requestedConversationID, initial: true) { _, id in
             guard let id else { return }
             RoutineStore.shared.requestedConversationID = nil
-            showingRoutine = false
+            navigation.show(.chat)
             Task {
                 await viewModel.fetchAllConversations()
                 await viewModel.fetchConversation(id: id)
@@ -74,17 +74,11 @@ struct ContentView: View {
     }
 
     private func newChat() {
-        showingRoutine = false
-        viewModel.startNewChat()
-        draft = ""
-        focusRequest += 1
+        navigation.newChat(using: viewModel)
     }
 
     private func selectConversation(_ id: Int) {
-        showingRoutine = false
-        guard id != viewModel.conversation.id else { return }
-        draft = ""
-        Task { await viewModel.fetchConversation(id: id) }
+        Task { await navigation.selectConversation(id, using: viewModel) }
     }
 
     private func toggleSidebar() { sidebarVisible.toggle() }
@@ -152,7 +146,7 @@ private final class SplitPositionProbe: NSView {
 struct WorkspaceHeader: View {
     let sidebarVisible: Bool
     var onToggleSidebar: () -> Void
-    var showingRoutine = false
+    var destination: WorkspaceDestination = .chat
 
     var body: some View {
         HStack(spacing: AppSpacing.l) {
@@ -165,7 +159,7 @@ struct WorkspaceHeader: View {
             }
             Spacer()
             HStack(spacing: AppSpacing.xs) {
-                Text(showingRoutine ? "Routine" : "Chat")
+                Text(destination.rawValue)
                     .foregroundStyle(Color.textPrimary)
                     .padding(.horizontal, AppSpacing.m)
                     .padding(.vertical, AppSpacing.s)
