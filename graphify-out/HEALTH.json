@@ -1,26 +1,26 @@
 {
-  "node_count": 1033,
+  "node_count": 1299,
   "unverified_node_count": 0,
-  "raw_edge_count": 2934,
+  "raw_edge_count": 3625,
   "non_object_edges": 0,
   "missing_endpoint_edges": 0,
   "dangling_endpoint_edges": 0,
   "external_reference_edges": 0,
   "self_loop_edges": 6,
-  "valid_candidate_edges": 2934,
+  "valid_candidate_edges": 3625,
   "exact_duplicate_edges": 0,
-  "directed_unique_endpoint_pairs": 2752,
-  "directed_same_endpoint_collapsed_edges": 182,
-  "undirected_unique_endpoint_pairs": 2725,
-  "undirected_same_endpoint_collapsed_edges": 209,
-  "same_endpoint_group_count": 122,
-  "relation_variant_groups": 76,
+  "directed_unique_endpoint_pairs": 3625,
+  "directed_same_endpoint_collapsed_edges": 0,
+  "undirected_unique_endpoint_pairs": 3625,
+  "undirected_same_endpoint_collapsed_edges": 0,
+  "same_endpoint_group_count": 0,
+  "relation_variant_groups": 0,
   "source_file_variant_groups": 0,
-  "source_location_variant_groups": 47,
-  "context_variant_groups": 6,
+  "source_location_variant_groups": 0,
+  "context_variant_groups": 0,
   "post_build_graph_type": "Graph",
-  "post_build_node_count": 1033,
-  "post_build_edge_count": 2709,
+  "post_build_node_count": 1299,
+  "post_build_edge_count": 3619,
   "post_build_error": "",
   "producer_suppression": {
     "path": "/Users/mahasvin/.local/share/graphify/venv/lib/python3.13/site-packages/graphify/extract.py",
@@ -101,128 +101,6 @@
     ],
     "error": ""
   },
-  "examples": [
-    {
-      "source": "max_app_max_app_shared_designsystem_spacing_appspacing",
-      "target": "max_app_max_app_shared_designsystem_spacing_swift_cgfloat",
-      "edge_count": 16,
-      "relations": [
-        "references"
-      ],
-      "source_files": [
-        "max-app/max-app/Shared/DesignSystem/Spacing.swift"
-      ],
-      "source_locations": [
-        "L10",
-        "L11",
-        "L12",
-        "L13",
-        "L14",
-        "L15",
-        "L16",
-        "L17",
-        "L18",
-        "L19",
-        "L20",
-        "L5",
-        "L6",
-        "L7",
-        "L8",
-        "L9"
-      ],
-      "contexts": [
-        "field"
-      ]
-    },
-    {
-      "source": "max_app_max_app_features_routine_routinemodels_routineoccurrence",
-      "target": "max_app_max_app_features_routine_routinemodels_swift_string",
-      "edge_count": 10,
-      "relations": [
-        "references"
-      ],
-      "source_files": [
-        "max-app/max-app/Features/Routine/RoutineModels.swift"
-      ],
-      "source_locations": [
-        "L21",
-        "L22",
-        "L23",
-        "L25",
-        "L26",
-        "L27",
-        "L28",
-        "L29",
-        "L30",
-        "L32"
-      ],
-      "contexts": [
-        "field"
-      ]
-    },
-    {
-      "source": "max_app_max_app_features_sidebar_sidebarview_sidebarview",
-      "target": "max_app_max_app_features_sidebar_sidebarview_swift_void",
-      "edge_count": 6,
-      "relations": [
-        "references"
-      ],
-      "source_files": [
-        "max-app/max-app/Features/Sidebar/SidebarView.swift"
-      ],
-      "source_locations": [
-        "L10",
-        "L11",
-        "L12",
-        "L13",
-        "L14",
-        "L9"
-      ],
-      "contexts": [
-        "field"
-      ]
-    },
-    {
-      "source": "max_app_max_app_features_routine_routinemodels_routinememory",
-      "target": "max_app_max_app_features_routine_routinemodels_swift_string",
-      "edge_count": 5,
-      "relations": [
-        "references"
-      ],
-      "source_files": [
-        "max-app/max-app/Features/Routine/RoutineModels.swift"
-      ],
-      "source_locations": [
-        "L50",
-        "L51",
-        "L53",
-        "L54",
-        "L55"
-      ],
-      "contexts": [
-        "field"
-      ]
-    },
-    {
-      "source": "max_app_max_app_features_routine_routinemodels_routinenotice",
-      "target": "max_app_max_app_features_routine_routinemodels_swift_string",
-      "edge_count": 5,
-      "relations": [
-        "references"
-      ],
-      "source_files": [
-        "max-app/max-app/Features/Routine/RoutineModels.swift"
-      ],
-      "source_locations": [
-        "L92",
-        "L94",
-        "L95",
-        "L97",
-        "L98"
-      ],
-      "contexts": [
-        "field"
-      ]
-    }
-  ]
+  "examples": [],
+  "stage_note": "Diagnostics apply to merged post-build snapshot; earlier producer edge loss is not reconstructable."
 }

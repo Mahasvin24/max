@@ -1,8 +1,9 @@
 # Max: Product and Implementation Plan
 
-> **Status:** Scoping document in progress. Part 1 is the first reviewable draft.
-> This document records the intended product, not features already implemented.
-> Writing or accepting a section does not authorize implementation or deployment.
+> **Status:** Product scope baseline; first implementation milestone completed locally.
+> Most capabilities below remain targets. See the implementation status for what exists.
+> The user explicitly authorized the durable goals/tasks milestone; this does not
+> authorize implementation of the remaining product or deployment.
 >
 > **Decision baseline:** User interview, November 12, 2026.
 
@@ -14,17 +15,34 @@ details explicitly rather than turning recommendations into requirements.
 
 | Part | Contents | Status |
 | --- | --- | --- |
-| 1 | Product contract, scope, behavior, and permissions | Drafted below; awaiting review |
+| 1 | Product contract, scope, behavior, and permissions | Interview baseline; first milestone explicitly authorized |
 | 2 | Current implementation, reusable foundations, gaps, and target architecture | Research collected; detailed section not written |
-| 3 | Data model, evidence, progress queries, memory, and retention | Not written |
-| 4 | Collaborative planning, agent tools, proactive scheduling, and delivery decisions | Not written |
+| 3 | Data model, evidence, progress queries, memory, and retention | Goals/tasks/history foundation implemented; broader design pending |
+| 4 | Collaborative planning, agent tools, proactive scheduling, and delivery decisions | Foreground work tools implemented; planning/scheduling pending |
 | 5 | Google Calendar and Baileys integration contracts | Research collected; detailed section not written |
-| 6 | macOS/iPhone feature scope, shared code, attendance, and trial distribution | Research collected; detailed section not written |
-| 7 | Implementation milestones, validation, deployment, operations, and costs | Not written |
+| 6 | macOS/iPhone feature scope, shared code, attendance, and trial distribution | macOS Goals workspace implemented; iPhone and attendance pending |
+| 7 | Implementation milestones, validation, deployment, operations, and costs | First milestone acceptance documented; deployment pending |
 
 Later parts may reveal questions that require revising Part 1. Record those
 changes explicitly. Do not describe a candidate library or architectural sketch
 as a settled implementation choice.
+
+## Implementation status — November 12, 2026
+
+[Milestone 1: durable goals and tasks](WORK_MILESTONE.md) is implemented and
+verified locally. Chat and the macOS Goals workspace share persistent goals,
+standalone/linked tasks, precise deadlines, explicit outcomes, and change history.
+Records survive conversation deletion and restarts. Automated checks passed
+(72 backend tests, 36 Swift tests, and an Xcode build), along with a synthetic
+live Claude acceptance check using a temporary database.
+
+This is not the full planning or accountability system. Formal draft plans,
+trends/baselines, automatic task reminders, calendar/time-blocking integration,
+WhatsApp, the iPhone app, attendance, memory consolidation, and deployment remain
+future work. The live acceptance run consumed approximately 100k input tokens by
+the user's measurement; model usage instrumentation and context/tool selection
+need attention before expanding the tool surface. Details and limitations are in
+the milestone document.
 
 ## Part 1 — Product contract
 

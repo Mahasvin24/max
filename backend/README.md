@@ -259,3 +259,32 @@ Architecture references: [OpenClaw memory](https://docs.openclaw.ai/concepts/mem
 [Muse design](https://introducing-muse.com/),
 [Grok Bot design](https://x.ai/news/designing-grok-bot), and
 [Letta memory](https://docs.letta.com/configuration/memory).
+
+
+## Goals and one-off tasks
+
+The additive work service stores goals, standalone/linked tasks, and atomic
+change history separately from routines and conversations. It is available to
+foreground chat and the macOS Goals workspace. Nothing in this milestone
+schedules task reminders or changes background tool permissions.
+
+The `/work` blueprint provides goal/task lists, create/PATCH routes, status
+actions, and per-record history. Lists use `items`, `total`, `limit`, `offset`;
+default to 50 records and active goals/open tasks; accept `status=all` and a
+literal `query`; tasks additionally support `goal_id=<id>|none`. Exact deadlines
+require timezone offsets, date-only values retain their precision, and a PATCH
+only changes supplied fields. Missing IDs return 404; invalid inputs return 422.
+
+Foreground tools use the same Pydantic models and service. `create_tasks` batches
+1–20 tasks atomically. Chat writes receive their provenance from an actual user
+message. Deleting its conversation nulls that reference without deleting work.
+History distinguishes recording time from reported completion time; reopening
+preserves prior outcomes. Closing a goal never marks its tasks complete.
+
+See [the milestone contract](../docs/WORK_MILESTONE.md) for the complete API,
+behavior, validation results, and the user-observed ~100k input-token cost of the
+small live acceptance run. All automated database checks use temporary databases:
+
+```sh
+.venv/bin/python -m unittest discover -s tests -p 'test_work*.py'
+```
