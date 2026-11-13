@@ -74,13 +74,10 @@ def message_agent(body: Message):
         )
         
         pieces = []
-        # Tool JSON resolves before the final raw Groq content stream starts.
+        # Tool JSON resolves before the final text stream starts.
         # Headers have already been sent, so failures need a terminal SSE event.
         try:
-            for chunk in agent.llm.message(messages=messages):
-                if not chunk.choices:
-                    continue
-                piece = chunk.choices[0].delta.content
+            for piece in agent.llm.message(messages=messages):
                 if piece:
                     pieces.append(piece)
                     yield sse_format(piece)

@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-os.environ.setdefault('GROQ_API_KEY', 'test-placeholder')
+os.environ.setdefault('ANTHROPIC_API_KEY', 'test-placeholder')
 
 import config
 from agent import llm, system_one
@@ -93,9 +93,7 @@ if acquired:
         self.assertIn('detail', response.json)
 
     def test_new_conversation_stream_persists_and_titles(self):
-        from groq.types.chat import ChatCompletionChunk
-        chunk = ChatCompletionChunk(id='fake', created=0, model='fake', object='chat.completion.chunk',
-                                    choices=[dict(index=0, delta=dict(content='Hello\nthere'), finish_reason=None)])
+        chunk = 'Hello\nthere'
         with patch.object(system_one, 'route_to_conversation', return_value=-1), \
              patch.object(llm, 'message', return_value=iter([chunk])), \
              patch.object(llm, 'create_title', return_value='Greeting'):
@@ -114,12 +112,11 @@ if acquired:
         conversation = conversations.create('Existing')
         identifier = conversation['conversation_id']
         provider = MagicMock()
-        completion = provider.with_options.return_value.chat.completions.create
+        completion = provider.with_options.return_value.messages.create
         def reply(choice):
-            return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(
-                content=json.dumps({'conversation_id': choice})))])
+            return SimpleNamespace(content=[SimpleNamespace(type='tool_use',name='select_conversation',input={'conversation_id': choice})])
         completion.side_effect = [reply(identifier), reply(99999), RuntimeError('offline')]
-        with patch.object(config, 'CONVERSATION_ROUTER', 'groq'), patch.object(llm, 'client', provider):
+        with patch.object(config, 'CONVERSATION_ROUTER', 'anthropic'), patch.object(llm, 'client', provider):
             self.assertEqual(system_one.route_to_conversation('Continue'), identifier)
             with self.assertLogs('agent.system_one', level='ERROR'):
                 self.assertEqual(system_one.route_to_conversation('Unrelated'), -1)

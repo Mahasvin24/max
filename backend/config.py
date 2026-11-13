@@ -12,9 +12,9 @@ PROMPTS_DIR = BASE_DIR / "prompts"
 DATABASE = Path(os.environ.get("MAX_DATABASE", BASE_DIR / "database" / "data.db")).expanduser().resolve()
 
 # Models
-MODEL = "openai/gpt-oss-120b"
+MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-haiku-5-5")
 LAYA_DIR = BASE_DIR / "models" / "laya"
-CONVERSATION_ROUTER = os.environ.get("MAX_CONVERSATION_ROUTER", "groq").lower()
+CONVERSATION_ROUTER = os.environ.get("MAX_CONVERSATION_ROUTER", "anthropic").lower()
 
 
 # Prompts

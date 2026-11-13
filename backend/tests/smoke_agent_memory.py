@@ -1,4 +1,4 @@
-"""Real Groq checks with synthetic data: run with optional --wake."""
+"""Real Anthropic checks with synthetic data: run with optional --wake."""
 import os, sys, tempfile
 from pathlib import Path
 from types import ModuleType
@@ -34,7 +34,7 @@ with tempfile.TemporaryDirectory() as directory:
             source = messages.create(conversation['conversation_id'],'user',
                 'Please remember long-term that I prefer short, direct check-ins. Use the memory tool now.')
             chunks = list(llm.message(messages.list_for_conversation(conversation['conversation_id'])))
-            answer = ''.join(c.choices[0].delta.content or '' for c in chunks)
+            answer = ''.join(chunks)
             facts = memory.recall()['memory']
             assert facts and facts[0]['kind']=='long_term' and facts[0]['source_message_id']==source['id'], facts
             assert answer

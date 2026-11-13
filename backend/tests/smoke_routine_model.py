@@ -1,6 +1,6 @@
-"""Optional live Groq check using synthetic data in a temporary SQLite database.
+"""Optional live Anthropic check using synthetic data in a temporary SQLite database.
 Run from backend/: .venv/bin/python tests/smoke_routine_model.py
-Requires GROQ_API_KEY; consumes a small number of real model requests.
+Requires ANTHROPIC_API_KEY; consumes a small number of real model requests.
 Use --management to check conversational creation, editing, settings and removal.
 Use --timing to check clarification of missing targets and ambiguous AM/PM.
 Use --night to check an actual model decision at the nightly wind-down start.
@@ -29,7 +29,7 @@ def main():
         db.save_group(dict(name='Morning'),group)
         db.save_habit(dict(group_id=group,name='Brush teeth',weekdays=list(range(7)),medication=False,due_time='12:02 AM'))
         db.save_habit(dict(group_id=group,name='Scheduled medicine',weekdays=list(range(7)),medication=True,due_time='12:02 AM'))
-        text=''.join(c.choices[0].delta.content or '' for c in llm.message([{'role':'user','content':"I'm sick today and staying in bed. Please ease off my ordinary routine reminders today."}]))
+        text=''.join(llm.message([{'role':'user','content':"I'm sick today and staying in bed. Please ease off my ordinary routine reminders today."}]))
         state=db.snapshot()
         assert any(m['pause_ordinary'] for m in state['memory']), 'No illness pause was saved'
         assert all(m['expires_at'] for m in state['memory'] if m['pause_ordinary']), 'Temporary context needs expiration'
@@ -65,7 +65,7 @@ def management():
         initial_settings = db.settings()
 
         def chat(content):
-            response = ''.join(c.choices[0].delta.content or '' for c in llm.message([{'role':'user', 'content':content}]))
+            response = ''.join(llm.message([{'role':'user', 'content':content}]))
             print('Agent:', response, flush=True)
 
         chat('Add a daily habit called Stretch to my Morning routine, to complete by 9:00 AM.')
@@ -99,7 +99,7 @@ def timing():
 
         def chat(content):
             transcript.append({'role':'user', 'content':content})
-            response = ''.join(c.choices[0].delta.content or '' for c in llm.message(transcript))
+            response = ''.join(llm.message(transcript))
             transcript.append({'role':'assistant', 'content':response})
             print('Agent:', response, flush=True)
             return response
@@ -145,7 +145,7 @@ def chat_tools():
             return original(name, arguments, *args, **kwargs)
         with patch.object(routine_tools,'execute',side_effect=inspect):
             chunks = list(llm.message([{'role':'user','content':'Read my routine groups using get_routines and tell me their names. Do not change anything.'}]))
-        answer = ''.join(c.choices[0].delta.content or '' for c in chunks)
+        answer = ''.join(chunks)
         assert calls and set(calls)=={'get_routines'}, 'Expected read-only routine tool use'
         assert 'Morning' in answer and 'Night' in answer, 'Tool result was not reflected in final reply'
         print('PASS: live non-streaming tool JSON followed by real final text stream',flush=True)

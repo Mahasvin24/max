@@ -6,7 +6,7 @@ Run from `backend/`:
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 cp .env.example .env
-# Set GROQ_API_KEY in .env, then:
+# Set ANTHROPIC_API_KEY in .env, then:
 .venv/bin/flask --app main:create_app run --port 8000 --debug
 ```
 
@@ -28,7 +28,12 @@ processes. The directory must be writable. This uses Unix file locking, matching
 macOS/Linux hosting.
 Back up an existing database before deployment and stop writers while copying it.
 
-Conversation routing uses Groq by default, avoiding a local model checkpoint,
+Chat, titles, scheduled turns, and conversation routing use Claude Haiku 5.5
+(`claude-haiku-5-5`) by default. Set `ANTHROPIC_MODEL` to override the model and
+`ANTHROPIC_BASE_URL` to use a gateway such as UCSB AI Commons; the SDK calls its
+native `/messages` endpoint. The gateway URL in `.env` is used as supplied.
+
+Conversation routing uses Anthropic by default, avoiding a local model checkpoint,
 Torch, and Transformers on the host. A routing failure creates a new conversation;
 chat still uses the normal streaming agent. For the optional local Laya router,
 install `requirements-laya.txt`, provide `models/laya`, and set
@@ -45,7 +50,7 @@ install `requirements-laya.txt`, provide `models/laya`, and set
    cp .env.example .env
    ```
 
-   Set `GROQ_API_KEY` in `.env`. Use an available Python version >=3.12 and select
+   Set `ANTHROPIC_API_KEY` in `.env`. Use an available Python version >=3.12 and select
    that same version in the Web tab. If you want existing history, transfer your
    SQLite database before starting the app; otherwise an empty one initializes.
 
@@ -78,9 +83,9 @@ install `requirements-laya.txt`, provide `models/laya`, and set
 
 4. Set `Constants.API.baseURL` in `max-app/max-app/Shared/Constants.swift` to the
    HTTPS URL above and rebuild the macOS app. The app must still run for native
-   notification banners. Health alone does not verify Groq connectivity: send a
+   notification banners. Health alone does not verify Anthropic connectivity: send a
    chat message and check `/routines` and notification polling after deployment.
-   Free accounts restrict outbound hosts, so verify Groq access for your account;
+   Free accounts restrict outbound hosts, so verify Anthropic access for your account;
    see [PythonAnywhere's outbound access rules](https://help.pythonanywhere.com/pages/403ForbiddenError/).
 
 Chat remains SSE (`conversation`, text chunks, then `done` or `error`), with cache
@@ -129,7 +134,7 @@ Chat is the primary interface for routine creation, editing, archiving, memory,
 and reminder settings (`save_routine_settings`). Manual management UI is retained
 but hidden while this workflow is evaluated.
 
-Chat and scheduled turns use the same routine tools and Groq model. Scheduled
+Chat and scheduled turns use the same routine tools and Anthropic model. Scheduled
 turns can inspect/notify/defer, but cannot edit habits or invent user context.
 Illness memory can pause ordinary reminders; medication is excluded. Decisions,
 next checks and the notification outbox persist in SQLite. Notification state
@@ -172,10 +177,11 @@ Optional live-model check: `.venv/bin/python tests/smoke_routine_model.py --nigh
 
 ### Chat tool-call recovery
 
-Tool turns use complete, non-streaming JSON to avoid Groq's streaming tool-argument
-parser failure. Invalid generations are retried once before any calls in that
+Tool turns use complete, non-streaming native Anthropic tool blocks. Invalid generations are retried once before any calls in that
 generation execute; earlier successful tool results are retained rather than
-replayed. The final answer still streams as normal text with tools omitted.
+replayed. The final answer streams with no tools available. Completed tool exchanges are
+rendered as text data in that final request: the UCSB Bedrock gateway rejects
+disabling tools while native tool blocks remain in history.
 
 If recovery fails, `/messages` emits an SSE `error` event instead of crashing the
 streaming response or reporting `done`. The app ends its loading state and explains

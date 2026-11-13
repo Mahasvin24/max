@@ -9,14 +9,14 @@ from types import SimpleNamespace
 from unittest.mock import patch, MagicMock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
-os.environ.setdefault('GROQ_API_KEY', 'test-placeholder')
+os.environ.setdefault('ANTHROPIC_API_KEY', 'test-placeholder')
 import config
 from database import routines as db, night, tables, conversations, messages
 from agent import llm
 from agent import routine_tools
 from routers import routines, chat
 from main import create_app
-from groq.types.chat import ChatCompletionChunk
+from anthropic.types import ToolUseBlock
 
 NOW = datetime(2030,1,7,9,10,tzinfo=timezone.utc)  # Monday
 
@@ -374,17 +374,24 @@ class RoutineTests(unittest.TestCase):
 
     @staticmethod
     def tool_reply(name=None, arguments=None, call_id='call-1'):
-        calls = None
+        blocks = []
         if name:
-            data = dict(id=call_id,type='function',function=dict(name=name,arguments=arguments))
-            calls = [SimpleNamespace(model_dump=lambda: data)]
-        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=None,tool_calls=calls))])
+            try:
+                arguments = json.loads(arguments)
+            except ValueError:
+                pass
+            # Construct unchecked blocks to exercise malformed provider responses.
+            blocks = [ToolUseBlock.model_construct(type='tool_use',id=call_id,name=name,input=arguments)]
+        return SimpleNamespace(content=blocks,stop_reason='tool_use' if name else 'end_turn')
+
+    @staticmethod
+    def text_event(piece):
+        return SimpleNamespace(type='content_block_delta',delta=SimpleNamespace(type='text_delta',text=piece))
 
     @staticmethod
     def text_stream(*pieces):
         stream = MagicMock()
-        stream.__iter__.return_value = iter(ChatCompletionChunk(id='test',created=0,model='fake',object='chat.completion.chunk',
-            choices=[dict(index=0,delta=dict(content=piece),finish_reason=None)]) for piece in pieces)
+        stream.__iter__.return_value = iter(RoutineTests.text_event(piece) for piece in pieces)
         return stream
 
     def post_chat(self, provider, content='Please remember that I am sick today'):
@@ -395,7 +402,7 @@ class RoutineTests(unittest.TestCase):
 
     def test_complete_tool_json_then_real_final_chat_sse(self):
         provider = MagicMock()
-        provider.with_options.return_value.chat.completions.create.side_effect = [
+        provider.with_options.return_value.messages.create.side_effect = [
             self.tool_reply('remember_context',json.dumps(dict(fact='Sick today',expires_at=db.midnight(),pause_ordinary=True))),
             self.tool_reply(), self.text_stream("I'll ease off ",'today.')]
         result, conversation = self.post_chat(provider)
@@ -406,27 +413,32 @@ class RoutineTests(unittest.TestCase):
         self.assertEqual(messages.list_for_conversation(conversation['conversation_id'])[-1]['content'],"I'll ease off today.")
         self.assertTrue(db.snapshot()['memory'][0]['pause_ordinary'])
         self.assertIn('Sick today',routine_tools.context())
-        calls = provider.with_options.return_value.chat.completions.create.call_args_list
+        calls = provider.with_options.return_value.messages.create.call_args_list
         self.assertEqual([call.kwargs['stream'] for call in calls],[False,False,True])
         self.assertNotIn('tools', calls[-1].kwargs)
+        for item in calls[-1].kwargs['messages']:
+            if isinstance(item['content'], list):
+                self.assertTrue(all(block['type'] not in ('tool_use', 'tool_result') for block in item['content']))
+        self.assertEqual(calls[0].kwargs['tools'][0]['input_schema'], routine_tools.TOOLS[0]['function']['parameters'])
+        self.assertTrue(all(m['role'] != 'system' for m in calls[0].kwargs['messages']))
 
     def test_provider_tool_json_failure_recovers_without_replaying_successful_actions(self):
         import httpx
-        from groq import APIError as GroqAPIError
-        failure = GroqAPIError('Failed to parse tool call arguments as JSON',request=httpx.Request('POST','https://api.groq.com/openai/v1/chat/completions'),body={'code':'tool_use_failed'})
+        from anthropic import APIError as AnthropicAPIError
+        failure = AnthropicAPIError('Failed to parse tool call arguments as JSON',request=httpx.Request('POST','https://api.anthropic.com/v1/messages'),body={'code':'tool_use_failed'})
         provider = MagicMock()
-        provider.with_options.return_value.chat.completions.create.side_effect = [
+        provider.with_options.return_value.messages.create.side_effect = [
             self.tool_reply('remember_context',json.dumps(dict(fact='Sick today',expires_at=db.midnight(),pause_ordinary=True))),
             failure, self.tool_reply(), self.text_stream('Saved your context.')]
         response, _ = self.post_chat(provider)
         self.assertIn('event: done',response.text)
         self.assertNotIn('event: error',response.text)
         self.assertEqual(len(db.snapshot()['memory']),1)
-        self.assertEqual(provider.with_options.return_value.chat.completions.create.call_count,4)
+        self.assertEqual(provider.with_options.return_value.messages.create.call_count,4)
 
     def test_invalid_json_is_rejected_before_dispatch_then_repaired(self):
         provider = MagicMock()
-        provider.with_options.return_value.chat.completions.create.side_effect = [
+        provider.with_options.return_value.messages.create.side_effect = [
             self.tool_reply('save_routine_group','{"name":"After lunch"'),
             self.tool_reply('save_routine_group','{"name":"After lunch"}'),
             self.tool_reply(), self.text_stream('Created After lunch.')]
@@ -436,10 +448,10 @@ class RoutineTests(unittest.TestCase):
 
     def test_exhausted_provider_failure_is_an_error_event_not_stream_crash(self):
         import httpx
-        from groq import APIError as GroqAPIError
-        failure = GroqAPIError('Failed to parse tool call arguments as JSON',request=httpx.Request('POST','https://api.groq.com/openai/v1/chat/completions'),body={'code':'tool_use_failed'})
+        from anthropic import APIError as AnthropicAPIError
+        failure = AnthropicAPIError('Failed to parse tool call arguments as JSON',request=httpx.Request('POST','https://api.anthropic.com/v1/messages'),body={'code':'tool_use_failed'})
         provider = MagicMock()
-        provider.with_options.return_value.chat.completions.create.side_effect = [failure,failure]
+        provider.with_options.return_value.messages.create.side_effect = [failure,failure]
         with self.assertLogs('routers.chat',level='ERROR'):
             response, conversation = self.post_chat(provider)
         self.assertEqual(response.status_code,200)  # SSE headers were already sent.
@@ -450,7 +462,7 @@ class RoutineTests(unittest.TestCase):
 
     def test_failure_after_tools_does_not_report_success_or_lose_applied_change(self):
         provider = MagicMock()
-        provider.with_options.return_value.chat.completions.create.side_effect = [
+        provider.with_options.return_value.messages.create.side_effect = [
             self.tool_reply('save_routine_group','{"name":"After lunch"}'),self.tool_reply(),RuntimeError('stream unavailable')]
         with self.assertLogs('routers.chat',level='ERROR'):
             response, _ = self.post_chat(provider,'Create an After lunch group')
@@ -462,12 +474,11 @@ class RoutineTests(unittest.TestCase):
     def test_mid_stream_failure_closes_stream_and_emits_terminal_error(self):
         stream = MagicMock()
         def interrupted():
-            yield ChatCompletionChunk(id='test',created=0,model='fake',object='chat.completion.chunk',
-                choices=[dict(index=0,delta=dict(content='Partial reply'),finish_reason=None)])
+            yield self.text_event('Partial reply')
             raise RuntimeError('Connection dropped while reading provider stream')
         stream.__iter__.side_effect = interrupted
         provider = MagicMock()
-        provider.with_options.return_value.chat.completions.create.side_effect = [self.tool_reply(),stream]
+        provider.with_options.return_value.messages.create.side_effect = [self.tool_reply(),stream]
         with self.assertLogs('routers.chat',level='ERROR'):
             response, _ = self.post_chat(provider,'Hello')
         self.assertIn('data: Partial reply',response.text)

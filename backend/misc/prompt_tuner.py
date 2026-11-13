@@ -2,15 +2,11 @@ from typing import TypedDict
 
 import config
 import agent
-from agent import client  # resuse (dont want duplicate clients so)
+from agent.llm import complete, text_content, MAX_OUTPUT_TOKENS
 
 class Message(TypedDict):
     role: str
     content: str
-
-# Valid values depend on config.MODEL: qwen accepts none/default/low/medium/high,
-# gpt-oss only accepts low/medium/high. Update this when the model changes.
-REASONING_EFFORT = "low"
 
 testing_messages = [
     "hey, how are you?",
@@ -53,7 +49,7 @@ scenarios = [
 
 print("- - - - - - - - -\n")
 print("System prompt testing routine for Max\n")
-print(f"model: {config.MODEL}   reasoning_effort: {REASONING_EFFORT}\n")
+print(f"model: {config.MODEL}\n")
 print("- - - - - - - - -")
 print("\n")
 
@@ -65,13 +61,7 @@ for user_msg, expected_msg, scenario in zip(testing_messages, expected_responses
         Message(role="user", content=user_msg)
     ]
 
-    res = client.chat.completions.create(
-        model=config.MODEL,
-        messages=messages,
-        reasoning_effort=REASONING_EFFORT,
-        temperature=0,
-        max_completion_tokens=agent.MAX_OUTPUT_TOKENS,
-    ).choices[0].message.content.strip()
+    res = text_content(complete(messages, max_tokens=MAX_OUTPUT_TOKENS)).strip()
 
     # Output
     print(f"Scenario {i}: {scenario}")
