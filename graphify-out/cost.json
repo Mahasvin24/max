@@ -1,0 +1,16 @@
+{
+  "runs": [
+    {
+      "date": "2026-11-13T03:52:37.956383+00:00",
+      "files": 151,
+      "backend": "Codex session agents",
+      "input_tokens": null,
+      "output_tokens": null,
+      "cost_usd": null,
+      "notes": "Actual semantic token metrics unavailable from collaboration tool; AST offline; no separate model API billed by Graphify."
+    }
+  ],
+  "total_input_tokens": 0,
+  "total_output_tokens": 0,
+  "usage_status": "unavailable; numeric totals are compatibility placeholders, not measured usage"
+}

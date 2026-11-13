@@ -1,0 +1,228 @@
+{
+  "node_count": 1033,
+  "unverified_node_count": 0,
+  "raw_edge_count": 2934,
+  "non_object_edges": 0,
+  "missing_endpoint_edges": 0,
+  "dangling_endpoint_edges": 0,
+  "external_reference_edges": 0,
+  "self_loop_edges": 6,
+  "valid_candidate_edges": 2934,
+  "exact_duplicate_edges": 0,
+  "directed_unique_endpoint_pairs": 2752,
+  "directed_same_endpoint_collapsed_edges": 182,
+  "undirected_unique_endpoint_pairs": 2725,
+  "undirected_same_endpoint_collapsed_edges": 209,
+  "same_endpoint_group_count": 122,
+  "relation_variant_groups": 76,
+  "source_file_variant_groups": 0,
+  "source_location_variant_groups": 47,
+  "context_variant_groups": 6,
+  "post_build_graph_type": "Graph",
+  "post_build_node_count": 1033,
+  "post_build_edge_count": 2709,
+  "post_build_error": "",
+  "producer_suppression": {
+    "path": "/Users/mahasvin/.local/share/graphify/venv/lib/python3.13/site-packages/graphify/extract.py",
+    "total_sites": 12,
+    "sites": [
+      {
+        "line": 1901,
+        "name": "seen_ids",
+        "tuple_arity": 0,
+        "sample": "seen_ids = {n[\"id\"] for n in nodes}"
+      },
+      {
+        "line": 2596,
+        "name": "seen_ids",
+        "tuple_arity": 0,
+        "sample": "seen_ids = {n[\"id\"] for n in nodes}"
+      },
+      {
+        "line": 2598,
+        "name": "seen_doc_refs",
+        "tuple_arity": 0,
+        "sample": "seen_doc_refs: set[str] = set()"
+      },
+      {
+        "line": 3265,
+        "name": "seen_ids",
+        "tuple_arity": 0,
+        "sample": "seen_ids: set[str] = {n[\"id\"] for n in nodes}"
+      },
+      {
+        "line": 3412,
+        "name": "seen_ids",
+        "tuple_arity": 0,
+        "sample": "seen_ids = {n.get(\"id\") for n in nodes}"
+      },
+      {
+        "line": 5144,
+        "name": "seen_keys",
+        "tuple_arity": 0,
+        "sample": "seen_keys: set[tuple] = set()"
+      },
+      {
+        "line": 5330,
+        "name": "seen_keys",
+        "tuple_arity": 0,
+        "sample": "seen_keys: set[tuple] = set()"
+      },
+      {
+        "line": 9828,
+        "name": "seen_ids",
+        "tuple_arity": 0,
+        "sample": "seen_ids: set[str] = set()"
+      },
+      {
+        "line": 9936,
+        "name": "seen_ids",
+        "tuple_arity": 0,
+        "sample": "seen_ids: set[str] = set()"
+      },
+      {
+        "line": 10015,
+        "name": "seen_ids",
+        "tuple_arity": 0,
+        "sample": "seen_ids: set[str] = set()"
+      },
+      {
+        "line": 10540,
+        "name": "seen_ids",
+        "tuple_arity": 0,
+        "sample": "seen_ids: set[str] = set()"
+      },
+      {
+        "line": 10541,
+        "name": "seen_edges",
+        "tuple_arity": 4,
+        "sample": "seen_edges: set[tuple[str, str, str, str | None]] = set()"
+      }
+    ],
+    "error": ""
+  },
+  "examples": [
+    {
+      "source": "max_app_max_app_shared_designsystem_spacing_appspacing",
+      "target": "max_app_max_app_shared_designsystem_spacing_swift_cgfloat",
+      "edge_count": 16,
+      "relations": [
+        "references"
+      ],
+      "source_files": [
+        "max-app/max-app/Shared/DesignSystem/Spacing.swift"
+      ],
+      "source_locations": [
+        "L10",
+        "L11",
+        "L12",
+        "L13",
+        "L14",
+        "L15",
+        "L16",
+        "L17",
+        "L18",
+        "L19",
+        "L20",
+        "L5",
+        "L6",
+        "L7",
+        "L8",
+        "L9"
+      ],
+      "contexts": [
+        "field"
+      ]
+    },
+    {
+      "source": "max_app_max_app_features_routine_routinemodels_routineoccurrence",
+      "target": "max_app_max_app_features_routine_routinemodels_swift_string",
+      "edge_count": 10,
+      "relations": [
+        "references"
+      ],
+      "source_files": [
+        "max-app/max-app/Features/Routine/RoutineModels.swift"
+      ],
+      "source_locations": [
+        "L21",
+        "L22",
+        "L23",
+        "L25",
+        "L26",
+        "L27",
+        "L28",
+        "L29",
+        "L30",
+        "L32"
+      ],
+      "contexts": [
+        "field"
+      ]
+    },
+    {
+      "source": "max_app_max_app_features_sidebar_sidebarview_sidebarview",
+      "target": "max_app_max_app_features_sidebar_sidebarview_swift_void",
+      "edge_count": 6,
+      "relations": [
+        "references"
+      ],
+      "source_files": [
+        "max-app/max-app/Features/Sidebar/SidebarView.swift"
+      ],
+      "source_locations": [
+        "L10",
+        "L11",
+        "L12",
+        "L13",
+        "L14",
+        "L9"
+      ],
+      "contexts": [
+        "field"
+      ]
+    },
+    {
+      "source": "max_app_max_app_features_routine_routinemodels_routinememory",
+      "target": "max_app_max_app_features_routine_routinemodels_swift_string",
+      "edge_count": 5,
+      "relations": [
+        "references"
+      ],
+      "source_files": [
+        "max-app/max-app/Features/Routine/RoutineModels.swift"
+      ],
+      "source_locations": [
+        "L50",
+        "L51",
+        "L53",
+        "L54",
+        "L55"
+      ],
+      "contexts": [
+        "field"
+      ]
+    },
+    {
+      "source": "max_app_max_app_features_routine_routinemodels_routinenotice",
+      "target": "max_app_max_app_features_routine_routinemodels_swift_string",
+      "edge_count": 5,
+      "relations": [
+        "references"
+      ],
+      "source_files": [
+        "max-app/max-app/Features/Routine/RoutineModels.swift"
+      ],
+      "source_locations": [
+        "L92",
+        "L94",
+        "L95",
+        "L97",
+        "L98"
+      ],
+      "contexts": [
+        "field"
+      ]
+    }
+  ]
+}

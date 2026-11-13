@@ -1,0 +1,1224 @@
+{
+  "generated_at": "2026-11-13T03:52:37.955564+00:00",
+  "graphify_version": "0.9.108",
+  "scope": "repository source, documentation, tests, configuration and visual assets",
+  "files": [
+    {
+      "path": ".claude/skills/learning/SKILL.md",
+      "category": "document",
+      "sha256": "a18c2807d318c5ec246129c4e9097c9a92be02e53649477b6d562d357d655c66",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": ".codex/hooks.json",
+      "category": "code",
+      "sha256": "7a6e0aea4270ebc4d50620d55e0f34129be10de286670c6db0f80f69d4d97dba",
+      "method": "deterministic integration-file inventory",
+      "complete": true
+    },
+    {
+      "path": ".gitignore",
+      "category": "document",
+      "sha256": "8fa4a8c84236b1e16f4c844f8df461a1b8e2277eb98cb1fa66f89c9c39c3bb44",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": ".graphifyignore",
+      "category": "document",
+      "sha256": "2c3ab7683c536a49576027a442123e823b02089d6acce3fa76651921fe5711df",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "AGENT.md",
+      "category": "document",
+      "sha256": "e2613ca1820af990c46eeebdb9c9358f39029d589c338a5c994cecb33532a0ba",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "AGENTS.md",
+      "category": "document",
+      "sha256": "b9a4f1293d994c9bf0b558acdb8e7d8efdccda902d1cc5ee798f626715f83fdf",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "BACKLOG.md",
+      "category": "document",
+      "sha256": "de5f5aabfdec46d2b87ceb51717ed78798df8cf4041fa1d901a5c664d542679b",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "PROJECT_MEMORY.md",
+      "category": "document",
+      "sha256": "e3770cb796396e6695a92e2865f31c9874d7d89585c834ddfe5f8325e117cbbd",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "README.md",
+      "category": "document",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/.env.example",
+      "category": "document",
+      "sha256": "89803e3f04f919ded0bf873ad64a9f05235d85a79f0f75053a80d5db4994a456",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/.gitignore",
+      "category": "document",
+      "sha256": "e9cbb0224c4a3d23a6019ba557e0cd568c1ad5e1582ff1e335fb7d99b7a1055d",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/README.md",
+      "category": "document",
+      "sha256": "2ee19b8e2feb30a29186c8db1accf213ece42975e4dd940803c6062fd61539fe",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/agent/__init__.py",
+      "category": "code",
+      "sha256": "0ee7d9a50a412dbd32a333dd8794d221a9a0da499a70d4567a16dc5804288827",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/agent/llm.py",
+      "category": "code",
+      "sha256": "203c75c979806cf7a760db653414c94aa454fc5f85ee869ca076d61b1946fd7a",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/agent/routine_tools.py",
+      "category": "code",
+      "sha256": "b5d011754d2784ea4d7ccd755a44cffb0502ba36564888b2c6d274a0f3ccf0a5",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/agent/schemas.py",
+      "category": "code",
+      "sha256": "e2a814a84eb949ee14c319507df347984105a7da0f2dfcd0790071fdbfb329e0",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/agent/system_one.py",
+      "category": "code",
+      "sha256": "fca0ce53a119c3d395ec8556e4103a9f12fb0320c553f81ac2243a91b90dfe3c",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/agent/turns.py",
+      "category": "code",
+      "sha256": "7c39a3639b0fe1d509d39aff0b42de97c49b5f5a2df55eb0b50ee1468618c2db",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/config.py",
+      "category": "code",
+      "sha256": "9c3b5cfa2cf80174a90f232855da2673c0956b802cfe932a47103da1998b0739",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/database/__init__.py",
+      "category": "code",
+      "sha256": "201ab62ad239a349b2abf919739f300f068ce530f90b45d04fcd42c0f929a089",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/database/conversations.py",
+      "category": "code",
+      "sha256": "ed00b2ae61b208d604f09df7fa1c9b840fdc8eaa3e86aa330d7b97ac4bde3503",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/database/helpers.py",
+      "category": "code",
+      "sha256": "ab785242b8fc75cbe7bb6f094682c62fdaa52fa4c3b4f21ac3c6d0ef83c70259",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/database/memory.py",
+      "category": "code",
+      "sha256": "38c67df7a9aa478befae7c044662ba05f3db0cfe8677bf06ba75a2a090ef0cb4",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/database/messages.py",
+      "category": "code",
+      "sha256": "e7bdc1add41c4d81286712d4e0f9c2008c55d880f7c61c8b932c156a87e991af",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/database/night.py",
+      "category": "code",
+      "sha256": "c2ae68b88ba50a27d6c895cbe70f0a6512e6ca46970c9759449e60bf3b3772d3",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/database/proactive.py",
+      "category": "code",
+      "sha256": "d25a8821f1f7b091e318f9bf361de4d9cce810b195437b789df8df19cd80c7c7",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/database/routines.py",
+      "category": "code",
+      "sha256": "13f313a9226ec35ce3ad6a4c470e1bf37a0de3eb4bdbffa4b07389fdff6410d6",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/database/tables.py",
+      "category": "code",
+      "sha256": "1bbe93d20457da2d31438b5efa535ebf2ef0c000eb77773e41c1345cc7882b44",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/documentation/BUGS.md",
+      "category": "document",
+      "sha256": "5186147dfdcd91f3164d81d3a14ff1d669f65e84553280f0f11c87d1555abe78",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/http_validation.py",
+      "category": "code",
+      "sha256": "3985b8692b5580b2285350c8897a1e962f75fde8946f07b9426062dfb7b50e06",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/main.py",
+      "category": "code",
+      "sha256": "b8d02386edc9ddb98644f00f1e0802c8ae977f2578b7d51163cdc9e095706943",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/misc/laya_install.py",
+      "category": "code",
+      "sha256": "6b43396e528f107d6c6319ce7f3a745ac5fe4813faea760dafee2d40a5b56eb7",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/misc/laya_test.py",
+      "category": "code",
+      "sha256": "c5df328c3b7f2569f6daa8900c6631e971e6a986b97f19fae78d9592fb218c67",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/misc/prompt_tuner.py",
+      "category": "code",
+      "sha256": "ff3c6401d7511eefc4ff4e6a4276ef381cf1df3d2ac8e13eb15ad194f840be48",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/models/.gitignore",
+      "category": "document",
+      "sha256": "6a1656472ff7c6ae269373cec8c82d9bf8c8467f1ec8ae17ae0314bc7679fca7",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/prompts/gpt_prompt.md",
+      "category": "document",
+      "sha256": "b74baedb073753f532d85a9ffae1b6ccf924534ae219105675207a776387ac8d",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/prompts/qwen_prompt.md",
+      "category": "document",
+      "sha256": "d018c6595e54e8ee5f94e10b4e1a270f095b3e52e54a40f7678b638e44102d1f",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/prompts/system_prompt.md",
+      "category": "document",
+      "sha256": "645e137a1f874d4ec72c959a38416ae04453941a180857ad5aa7f031a69ded11",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/prompts/title_gen_prompt.md",
+      "category": "document",
+      "sha256": "0ca41be1d5cc8586228d25617563ec6187c736337ed39f44eba93e891a03c75d",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/requirements-laya.txt",
+      "category": "document",
+      "sha256": "6164579ad6ac1d1f4f49c894c3fc1b6c1a5e61872aeaffa3104d213683c5c832",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/requirements.txt",
+      "category": "document",
+      "sha256": "762f0a6a8001c08bcf108a08a683b8fe47389cb790903e6debedf812b838e3c9",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/routers/chat.py",
+      "category": "code",
+      "sha256": "d475d6969d78d26fecd60621d8ab3a30f20e5d97e2a09065f91421e45471700d",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/routers/routines.py",
+      "category": "code",
+      "sha256": "b6e11bae265ddb31286b1b0b7a96a1fd7ca88c866df5dc848a726ce0cf8808d0",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/routine_models.py",
+      "category": "code",
+      "sha256": "0e7d476bd52d82d7abbf260d83ca638c7585ab8768653c758f8f2d0010619377",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/routine_worker.py",
+      "category": "code",
+      "sha256": "cb6e883faba3f176937d186643babc1b290918484c4f9f862f20073cd50b1a5a",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/schemas.py",
+      "category": "code",
+      "sha256": "526f36b5a508aff7a51e2afedf4d9364a51535b76573c5bdee94d2aabd17cf39",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/tests/smoke_agent_memory.py",
+      "category": "code",
+      "sha256": "0425ea85520fb6ef5402bf7904d59428cbd91dc4cf761d1d18413f6f26442f04",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/tests/smoke_routine_model.py",
+      "category": "code",
+      "sha256": "a0b76b9d06f913b52329a0daf04e4ae0b0770d2f7361e78c5708fdca0295af3d",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/tests/test_agent_memory.py",
+      "category": "code",
+      "sha256": "ef695ff577290dcf79595937cf3e214ff5d164d0f47a6dc4f396c8e934ab8ab5",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/tests/test_flask_deployment.py",
+      "category": "code",
+      "sha256": "8855321aaeef296a3650c562aac1fa113fd8fba4301aae80d41cba96c53cdfae",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/tests/test_routines.py",
+      "category": "code",
+      "sha256": "37e22db6cf74ba2d4154efcedfe4cd03526e059ca32c8bb050bbce86c6032b77",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "backend/wsgi.py",
+      "category": "code",
+      "sha256": "e98ee6474779fd3abcc0f78e1d2896d942a2aab26c4db69f6ed6a5335493f4ac",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "docs/MAX_PLAN.md",
+      "category": "document",
+      "sha256": "c2ad6494ecce736eb760ca996c76c1373d163cdce58ccb2f917f6e2987662bad",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "logo/README.md",
+      "category": "document",
+      "sha256": "e64deb2061b649c24121892efcf124dabfb6b76af2a3fd0a7dfd8741d0c0eff5",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "logo/app.js",
+      "category": "code",
+      "sha256": "41a554c649b0a589101184670d57b3491983a630a864ac83acd6fe2c2a4e29ab",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "logo/build.cjs",
+      "category": "code",
+      "sha256": "192340bb42e9f8c63099922e1230a7685bfeec029774b1c8202e90388491e848",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "logo/index.html",
+      "category": "document",
+      "sha256": "f9bf6500d1efac87897e8a772d85c920a5e22b271c49672f3d6822d2666ca821",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "logo/max-vortex.svg",
+      "category": "image",
+      "sha256": "a1aea2733cf356e37891451b8dd4b758bbd66080da5fdf5357e199947b7cd4e0",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "logo/render-dock-icons.sh",
+      "category": "code",
+      "sha256": "571231da5c7911fcf9ec96aa9203c851ca495f040060c60fe76a0c374774269b",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "logo/styles.css",
+      "category": "document",
+      "sha256": "55bd6fe884e5dc73f2be62dc85915c093afdf285ae56216f8adfd42842d8fd95",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "logo/v612-mon-40-logocorporate.jpg",
+      "category": "image",
+      "sha256": "5fd3175f36d7a89f8c269bb8a4d892d4b5c6600555027f2b3f1743b94c21ad16",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "logo/vortex.js",
+      "category": "code",
+      "sha256": "32d00f44042a21d7a07c67f00e8d6f79ff1d977ff3768c6d62b255fbf6f9a1f4",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/.gitignore",
+      "category": "document",
+      "sha256": "acc718146d21aae829cba1761475e05de39d73209d83af2ab8487a74843cead0",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/AGENT.md",
+      "category": "document",
+      "sha256": "61949c54d8fa1066103e1d30d765672bf09d6255a709fd73a5191bf321dccd32",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/CLAUDE.md",
+      "category": "document",
+      "sha256": "61949c54d8fa1066103e1d30d765672bf09d6255a709fd73a5191bf321dccd32",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/DESIGN.md",
+      "category": "document",
+      "sha256": "59f72eff235ebc1bb018feb9041b78e955c813abe4fbc5241f6641b644f3da04",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/Package.swift",
+      "category": "code",
+      "sha256": "422ac1cc72049b65b4f8c66a26abf7b649599cb06186d7fbd61346fa7e67bbe4",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/THIRD_PARTY/NOTICE.md",
+      "category": "document",
+      "sha256": "0b61fe8e17366319d3d46ec4d60ac0ed18de5a76b28ecff8c3f0835e4a52a881",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/THIRD_PARTY/enchanted-LICENSE.txt",
+      "category": "document",
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/Tests/ChatTransportTests.swift",
+      "category": "code",
+      "sha256": "f39723afe06a787d1bafec90ea87b12add8e39da142683ba9b12f0c7bbbe7eaa",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/Tests/ChatViewModelTests.swift",
+      "category": "code",
+      "sha256": "b14f001494f306ebc2f7da7482fc703e9ab93f9e583a599588ee2dd94c382736",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/Tests/RoutineModelsTests.swift",
+      "category": "code",
+      "sha256": "2bbc0c1d30fea2fcea75583632275f6956dfbe8cfc97b5e5e265680f4b6f6a86",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app.xcodeproj/project.pbxproj",
+      "category": "document",
+      "sha256": "4a48023b5f92cf51614d4526c76e28fe53bd61c01825d3e7d16c51ecaddca2ac",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app.xcodeproj/project.xcworkspace/contents.xcworkspacedata",
+      "category": "document",
+      "sha256": "7f3b00b5c3fdb45242d7b87e1e5c4e25d1fa8129a16c94295ecc4e8ea2235c5f",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved",
+      "category": "document",
+      "sha256": "fc257d0fe95c0072ed3f8412d2ef40f92a5f49ee1705cf73d3db643ae9dc45d8",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/App/AppIconDelegate.swift",
+      "category": "code",
+      "sha256": "38246d25f340f0f8c3a779b24336a59441b5db2757fd29f059cfa81c1be71331",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/App/MaxCommands.swift",
+      "category": "code",
+      "sha256": "f3c9a85aaf9504f43b88110effad543e1a33788b525ee9fa606a7045fe9ead42",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/App/max_appApp.swift",
+      "category": "code",
+      "sha256": "cb728cc5a8d732c638e525bd1a2806872a3337b4b9aecd7aff7cba374538a844",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/AppIcon.icon/Assets/vortex.svg",
+      "category": "image",
+      "sha256": "3ccc00109657ff1b2f6465bb473ac8385e6556c0ed349be5e686479d68eb53f3",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/AppIcon.icon/icon.json",
+      "category": "code",
+      "sha256": "4b92077973409b2537d97626c70c22e45bfe2e8fc1b3333559c90efc6f8f756c",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Assets.xcassets/AccentColor.colorset/Contents.json",
+      "category": "code",
+      "sha256": "7f35c5178a4d85d2bf671b1323f2ecc8246e91b2e118422aa41a0cd0aa1ebff2",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Assets.xcassets/AppIcon.appiconset/Contents.json",
+      "category": "code",
+      "sha256": "8a45155158a66a1704f654bb679d54a9234e4f300475bd85beb3bb04b432f1c2",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Assets.xcassets/AppIcon.appiconset/icon_1024x1024.png",
+      "category": "image",
+      "sha256": "6c34541bbea37dcc9133a16782886b43f77c0cc0d0baa8b673c2acb8ad8c7b6c",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Assets.xcassets/AppIcon.appiconset/icon_128x128.png",
+      "category": "image",
+      "sha256": "1d6fad0bf756a5b70769cb8810e6a99081a5841ebf54d11fd1b2681f09c10916",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Assets.xcassets/AppIcon.appiconset/icon_16x16.png",
+      "category": "image",
+      "sha256": "1e21ce757ee7f50def25b55773f97fb0119d2a953b0acf36be84fe25affceac1",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Assets.xcassets/AppIcon.appiconset/icon_256x256 1.png",
+      "category": "image",
+      "sha256": "edee715a9b48ddd4df94a1b0ba93a827b40bd0e8d2397032032798ba9b636f9e",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Assets.xcassets/AppIcon.appiconset/icon_256x256.png",
+      "category": "image",
+      "sha256": "edee715a9b48ddd4df94a1b0ba93a827b40bd0e8d2397032032798ba9b636f9e",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Assets.xcassets/AppIcon.appiconset/icon_32x32 1.png",
+      "category": "image",
+      "sha256": "112c0a1fc2045be23ee974ffa50e2c783db296aee3b960b1eec2f904e716818e",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Assets.xcassets/AppIcon.appiconset/icon_32x32.png",
+      "category": "image",
+      "sha256": "112c0a1fc2045be23ee974ffa50e2c783db296aee3b960b1eec2f904e716818e",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Assets.xcassets/AppIcon.appiconset/icon_512x512 1.png",
+      "category": "image",
+      "sha256": "9edb1a59dfbf4893c0dfc26881152637b96c011934fb11f84fe4900048255c0a",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Assets.xcassets/AppIcon.appiconset/icon_512x512.png",
+      "category": "image",
+      "sha256": "9edb1a59dfbf4893c0dfc26881152637b96c011934fb11f84fe4900048255c0a",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Assets.xcassets/AppIcon.appiconset/icon_64x64.png",
+      "category": "image",
+      "sha256": "1244ac998d8464635eb266eed73f2132923b7c5b25f143ad0616b5381ac53d31",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Assets.xcassets/BorderSubtle.colorset/Contents.json",
+      "category": "code",
+      "sha256": "6c4c485bc474cd0434f573682c95cac135836da7c04315b5b5e38ca03f5f3018",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Assets.xcassets/BubbleUser.colorset/Contents.json",
+      "category": "code",
+      "sha256": "f45f3b949bc784ca4b1aaa349f080035be09e958ce44647cc2117b3c1698dfc4",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Assets.xcassets/Contents.json",
+      "category": "code",
+      "sha256": "0fd49ba3c3585c709678e0046a821c3c60685ec7063720d30d3a3448be3a208b",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Assets.xcassets/DockIconDark.imageset/Contents.json",
+      "category": "code",
+      "sha256": "739280655aa83a9aa5bd52cdd26368f507228acc198752af3ed0cfec7999b62d",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Assets.xcassets/DockIconDark.imageset/icon.png",
+      "category": "image",
+      "sha256": "6c34541bbea37dcc9133a16782886b43f77c0cc0d0baa8b673c2acb8ad8c7b6c",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Assets.xcassets/DockIconLight.imageset/Contents.json",
+      "category": "code",
+      "sha256": "739280655aa83a9aa5bd52cdd26368f507228acc198752af3ed0cfec7999b62d",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Assets.xcassets/DockIconLight.imageset/icon.png",
+      "category": "image",
+      "sha256": "4b88b2eea51e64d2487a3168e8c5cb72727475f3d174ec43ba24103aa6f07757",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Assets.xcassets/Logo.imageset/Contents.json",
+      "category": "code",
+      "sha256": "93bc0e146964c805d056a4d7de6908a903527f1d8e42d19ad4d45494f147f3ca",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Assets.xcassets/Logo.imageset/icon-dark-1024.png",
+      "category": "image",
+      "sha256": "dfa691c3bb1adbf58908f79bf8e24eb2bd89d59811b21cbe779832c6dcd61286",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Assets.xcassets/Logo.imageset/icon-dark-2048.png",
+      "category": "image",
+      "sha256": "f4c5c97041c57b69a15faf44cea331de4d75a8a45ff6dd4f59aa3f686938f2d7",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Assets.xcassets/Logo.imageset/icon_1024x1024 1.png",
+      "category": "image",
+      "sha256": "6f4b7eb0a970bf9cbdfc6091de3bcfac84af94c0a72c7c382c83050e4f07efbf",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Assets.xcassets/Logo.imageset/icon_1024x1024.png",
+      "category": "image",
+      "sha256": "7da993046e2c16227eef14c684a3d3d4e93a77f3a4db14e124de346bfd31c489",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Assets.xcassets/LogoMark.imageset/Contents.json",
+      "category": "code",
+      "sha256": "32550fc1ed26e3ab2441104862efbd4db1fb4ec06ab1d97a73ac26f9219ae6ba",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Assets.xcassets/LogoMark.imageset/logo-mark.svg",
+      "category": "image",
+      "sha256": "3556025a50a814b335baeb980976da7f22ccad176b2948942c91f527fb92b0e7",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Assets.xcassets/RoutineCompleted.colorset/Contents.json",
+      "category": "code",
+      "sha256": "714e8144206502cc3d11abfdb958c31d63803d8dfafe5a454e72a7f99e027854",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Assets.xcassets/RoutineDeferred.colorset/Contents.json",
+      "category": "code",
+      "sha256": "35c55fbf16615c1db09cf6785ae18cf1ccb2f43f80d5ed540301f61df332dd8d",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Assets.xcassets/RoutineMissed.colorset/Contents.json",
+      "category": "code",
+      "sha256": "8273c10b5c1efa28e9f0d401b821e79e92b75e7c610f7f066c4f7e17813eea6b",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Assets.xcassets/RoutineOverdue.colorset/Contents.json",
+      "category": "code",
+      "sha256": "6669421741bee61416622f9bf08aa7bb3a6e5992a3f8c04a7acac38cb3430c96",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Assets.xcassets/SidebarForeground.colorset/Contents.json",
+      "category": "code",
+      "sha256": "6fd4542be1528d3a627691b209d2f0211766583d4993439850eec915d1cc8e80",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Assets.xcassets/Surface.colorset/Contents.json",
+      "category": "code",
+      "sha256": "d7fccd2589c580cffac9cf657af65f0875831fce41b7ec72cf3d6a3188b3ea15",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Assets.xcassets/SurfaceElevated.colorset/Contents.json",
+      "category": "code",
+      "sha256": "a8fbaa52cc36c685040854d768240f2ecdc91c4d32ca146dd59f3e448f8bb579",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Assets.xcassets/SurfaceHover.colorset/Contents.json",
+      "category": "code",
+      "sha256": "9c7fc1598e522af11621d4415f561c1fdfc7cfcefe857a5b93251ac2909f1601",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Assets.xcassets/SurfaceSecondary.colorset/Contents.json",
+      "category": "code",
+      "sha256": "763cf1ef5c9dbd277b710699e8d06489bdea12086f5b93052f565415c8b53688",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Assets.xcassets/SurfaceSelected.colorset/Contents.json",
+      "category": "code",
+      "sha256": "e1b9b648b53539b2ff3785bf9ad5f407124a03df5a1a0f986646d80749d286f1",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Assets.xcassets/TextPrimary.colorset/Contents.json",
+      "category": "code",
+      "sha256": "afbc5d6f750cdccf14914c27a24261f1cd189fb8e0e54e2de49450500c8a385b",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Assets.xcassets/TextSecondary.colorset/Contents.json",
+      "category": "code",
+      "sha256": "0a1f291e3b4d2abe3151c772db1fe674379841202efc0542462f8df2172c8811",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/ContentView.swift",
+      "category": "code",
+      "sha256": "b9eb79d11feda3b5afa0a6f98b92788bf14f3473e6819bc25dac2a1939e39d68",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Features/BreakTimer/BreakNotificationService.swift",
+      "category": "code",
+      "sha256": "ad7d101ffd8064f8e0e32df0bbc5dd71738a7097b8b467276f8382484a102d9b",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Features/BreakTimer/BreakTimerMenuBarScreen.swift",
+      "category": "code",
+      "sha256": "1f4a90e3a4a6c7f07d2a465f80dce8add7cbf587ca2f9af2d7214adf5f59c5b7",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Features/BreakTimer/BreakTimerViewModel.swift",
+      "category": "code",
+      "sha256": "8f533713829e935d3bb759b44f915f6e01a09f201baedb3f69b10204bd6b5f0b",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Features/BreakTimer/Components/BreakTimerRow.swift",
+      "category": "code",
+      "sha256": "b466e58410f83d5508b02093b303cc510ebac2441a5c6aa77556b54a0745d0df",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Features/Chat/ChatScreen.swift",
+      "category": "code",
+      "sha256": "bf6ae4382305c8d78f8d40949d30a90521f86d2746db1a4e1ac6fbd4cc7aa59b",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Features/Chat/ChatViewModel.swift",
+      "category": "code",
+      "sha256": "1d62f31b4e6c579e9fc69f214636cd918a807d07230dff1b3e45dba02844dc93",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Features/Chat/Components/AssistantMessageView.swift",
+      "category": "code",
+      "sha256": "18fa3dff548f3283c583dfbe10bde2a90dfa831778b1dbe3cbef1f6cfc777206",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Features/Chat/Components/ComposerView.swift",
+      "category": "code",
+      "sha256": "1decfa995d3d198ab90cdc3e008480081a35e9f79b592cf3a52fa6d27b53d439",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Features/Chat/Components/EmptyChatView.swift",
+      "category": "code",
+      "sha256": "d1c736065a48a7ba22c073e19de5792706c56c79ce1cbc56237430da98111103",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Features/Chat/Components/Markdown/MarkdownTheme.swift",
+      "category": "code",
+      "sha256": "db65750d282838dfa2da458476731a281e27b55cbe9207d4b93802952652ab18",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Features/Chat/Components/MessageListView.swift",
+      "category": "code",
+      "sha256": "91e7fbbde662e48c49845eff1b433a55f53d6d09d154b26a11a97167265ebcea",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Features/Chat/Components/ThinkingIndicator.swift",
+      "category": "code",
+      "sha256": "1942ae0d693738015239b4d9c2ae0ca99f46e62144767b152ff3b839c74a2d9c",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Features/Chat/Components/UserMessageView.swift",
+      "category": "code",
+      "sha256": "d79ba8cf65fe2de4a2bbea378811a3b575f57a22d214ba8f11dc844410127a12",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Features/Routine/RoutineModels.swift",
+      "category": "code",
+      "sha256": "99dd4d7e2253ae215067e1665c908304a721157d96b087b283c2ab6294729fc3",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Features/Routine/RoutineScreen.swift",
+      "category": "code",
+      "sha256": "58ec120ccebae3a7ea470202e973a3889963ab8ed22d8dfd91b14fc421bf9098",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Features/Routine/RoutineStore.swift",
+      "category": "code",
+      "sha256": "bda366c1985ba04ab0fb6ad70638d9dd21b79cdbdd852f532d826b66d244103b",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Features/Sidebar/ConversationRow.swift",
+      "category": "code",
+      "sha256": "eae5ba3453bbe7d40ae8a7558d20de118988b2b1730c0e3efcb6298fd0d32a5b",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Features/Sidebar/SidebarView.swift",
+      "category": "code",
+      "sha256": "2206c33741c99a32c7931766a79280dc63e8739951eab5094b5c7e92a1b9e5d1",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Shared/APIClient.swift",
+      "category": "code",
+      "sha256": "55959e7e77ccfa8de92c02bceb0c397b93b093d36025429628e39787079b16bd",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Shared/Constants.swift",
+      "category": "code",
+      "sha256": "03cd7d2ad409589227a0e3c63d1f0138dbc2320ee8a5954b49f516dbec7c578f",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Shared/DesignSystem/IconButton.swift",
+      "category": "code",
+      "sha256": "9e9e48544919f6e5ffe1a018542ead84a614a5cccd4bb687f14bf9020610ca11",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Shared/DesignSystem/LogoMark.swift",
+      "category": "code",
+      "sha256": "7b37e2cc031e655f2767d501904ee781fecd1ce25ccbaad832670e58a92929ac",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Shared/DesignSystem/MaxVortex.swift",
+      "category": "code",
+      "sha256": "06fc8ca790d8815ee15946eb7de046ed7c376d6fbd2820f54dad7d00d99285bb",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Shared/DesignSystem/PROVENANCE.md",
+      "category": "document",
+      "sha256": "b232834f56f4f47da444d1cf6a5fe785e7f1cf904d906e866f03dc4f8a57a4bc",
+      "method": "agent semantic extraction plus file inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Shared/DesignSystem/PanelSectionHeader.swift",
+      "category": "code",
+      "sha256": "f1feec78255b70544aab4d06c1bc2532a96f4139cb2df25300bc15ac0593832a",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Shared/DesignSystem/RowButtonStyle.swift",
+      "category": "code",
+      "sha256": "9864b259f34c536b26b1da42b5f837e86811cf1e4094d5767f94a4bc036fda8a",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Shared/DesignSystem/Spacing.swift",
+      "category": "code",
+      "sha256": "179247d536a9e6a2bf3f38ed579f0aef8e98e512f9f108af408f839190c3e945",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Shared/DesignSystem/SurfacePanel.swift",
+      "category": "code",
+      "sha256": "9c3dd672182964d5e4d0cb1aee4e4550f56db55cfe59f8c06db92e5575f9fb16",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Shared/DesignSystem/Typography.swift",
+      "category": "code",
+      "sha256": "af176f1b6e5fd1b1f2e7ceb174ddb43939978f16842e5def6c7e304d0c940437",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Shared/Errors.swift",
+      "category": "code",
+      "sha256": "b6bca68f6ecafb10812265993c4def38360d7101a5f18d0989cc5036a4d5ca4d",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "max-app/max-app/Shared/Schemas.swift",
+      "category": "code",
+      "sha256": "a9efeab8f25d2e6a73c72b7b13945589f7e3f8b41a1ed83fa1ec507d473840b4",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    },
+    {
+      "path": "skills-lock.json",
+      "category": "code",
+      "sha256": "327f0f8010d6aa88e1c93c79fb46395f3e5d1d1068d7653f976a823f0e7a0790",
+      "method": "AST plus file/reference inventory",
+      "complete": true
+    }
+  ],
+  "excluded": {
+    "ignored": [
+      "/Users/mahasvin/Github/max/backend/.env",
+      "/Users/mahasvin/Github/max/backend/database/data.db",
+      "/Users/mahasvin/Github/max/backend/models/laya/",
+      "/Users/mahasvin/Github/max/max-app/.build/",
+      "/Users/mahasvin/Github/max/max-app/max-app.xcodeproj/project.xcworkspace/xcuserdata/mahasvin.xcuserdatad/",
+      "/Users/mahasvin/Github/max/max-app/max-app.xcodeproj/xcuserdata/mahasvin.xcuserdatad/"
+    ],
+    "pruned_noise_dirs": [
+      "/Users/mahasvin/Github/max/.git/",
+      "/Users/mahasvin/Github/max/backend/.venv/",
+      "/Users/mahasvin/Github/max/backend/__pycache__/",
+      "/Users/mahasvin/Github/max/backend/agent/__pycache__/",
+      "/Users/mahasvin/Github/max/backend/database/__pycache__/",
+      "/Users/mahasvin/Github/max/backend/routers/__pycache__/",
+      "/Users/mahasvin/Github/max/backend/tests/__pycache__/",
+      "/Users/mahasvin/Github/max/graphify-out/"
+    ]
+  },
+  "supplemental_file_nodes": [
+    ".claude/skills/learning/SKILL.md",
+    ".codex/hooks.json",
+    ".gitignore",
+    ".graphifyignore",
+    "AGENT.md",
+    "AGENTS.md",
+    "BACKLOG.md",
+    "PROJECT_MEMORY.md",
+    "README.md",
+    "backend/.env.example",
+    "backend/.gitignore",
+    "backend/README.md",
+    "backend/documentation/BUGS.md",
+    "backend/models/.gitignore",
+    "backend/prompts/gpt_prompt.md",
+    "backend/prompts/qwen_prompt.md",
+    "backend/prompts/system_prompt.md",
+    "backend/prompts/title_gen_prompt.md",
+    "backend/requirements-laya.txt",
+    "backend/requirements.txt",
+    "docs/MAX_PLAN.md",
+    "logo/README.md",
+    "logo/index.html",
+    "logo/max-vortex.svg",
+    "logo/styles.css",
+    "logo/v612-mon-40-logocorporate.jpg",
+    "max-app/.gitignore",
+    "max-app/AGENT.md",
+    "max-app/CLAUDE.md",
+    "max-app/DESIGN.md",
+    "max-app/THIRD_PARTY/NOTICE.md",
+    "max-app/THIRD_PARTY/enchanted-LICENSE.txt",
+    "max-app/max-app.xcodeproj/project.pbxproj",
+    "max-app/max-app.xcodeproj/project.xcworkspace/contents.xcworkspacedata",
+    "max-app/max-app.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved",
+    "max-app/max-app/AppIcon.icon/Assets/vortex.svg",
+    "max-app/max-app/AppIcon.icon/icon.json",
+    "max-app/max-app/Assets.xcassets/AccentColor.colorset/Contents.json",
+    "max-app/max-app/Assets.xcassets/AppIcon.appiconset/Contents.json",
+    "max-app/max-app/Assets.xcassets/AppIcon.appiconset/icon_1024x1024.png",
+    "max-app/max-app/Assets.xcassets/AppIcon.appiconset/icon_128x128.png",
+    "max-app/max-app/Assets.xcassets/AppIcon.appiconset/icon_16x16.png",
+    "max-app/max-app/Assets.xcassets/AppIcon.appiconset/icon_256x256 1.png",
+    "max-app/max-app/Assets.xcassets/AppIcon.appiconset/icon_256x256.png",
+    "max-app/max-app/Assets.xcassets/AppIcon.appiconset/icon_32x32 1.png",
+    "max-app/max-app/Assets.xcassets/AppIcon.appiconset/icon_32x32.png",
+    "max-app/max-app/Assets.xcassets/AppIcon.appiconset/icon_512x512 1.png",
+    "max-app/max-app/Assets.xcassets/AppIcon.appiconset/icon_512x512.png",
+    "max-app/max-app/Assets.xcassets/AppIcon.appiconset/icon_64x64.png",
+    "max-app/max-app/Assets.xcassets/BorderSubtle.colorset/Contents.json",
+    "max-app/max-app/Assets.xcassets/BubbleUser.colorset/Contents.json",
+    "max-app/max-app/Assets.xcassets/Contents.json",
+    "max-app/max-app/Assets.xcassets/DockIconDark.imageset/Contents.json",
+    "max-app/max-app/Assets.xcassets/DockIconDark.imageset/icon.png",
+    "max-app/max-app/Assets.xcassets/DockIconLight.imageset/Contents.json",
+    "max-app/max-app/Assets.xcassets/DockIconLight.imageset/icon.png",
+    "max-app/max-app/Assets.xcassets/Logo.imageset/Contents.json",
+    "max-app/max-app/Assets.xcassets/Logo.imageset/icon-dark-1024.png",
+    "max-app/max-app/Assets.xcassets/Logo.imageset/icon-dark-2048.png",
+    "max-app/max-app/Assets.xcassets/Logo.imageset/icon_1024x1024 1.png",
+    "max-app/max-app/Assets.xcassets/Logo.imageset/icon_1024x1024.png",
+    "max-app/max-app/Assets.xcassets/LogoMark.imageset/Contents.json",
+    "max-app/max-app/Assets.xcassets/LogoMark.imageset/logo-mark.svg",
+    "max-app/max-app/Assets.xcassets/RoutineCompleted.colorset/Contents.json",
+    "max-app/max-app/Assets.xcassets/RoutineDeferred.colorset/Contents.json",
+    "max-app/max-app/Assets.xcassets/RoutineMissed.colorset/Contents.json",
+    "max-app/max-app/Assets.xcassets/RoutineOverdue.colorset/Contents.json",
+    "max-app/max-app/Assets.xcassets/SidebarForeground.colorset/Contents.json",
+    "max-app/max-app/Assets.xcassets/Surface.colorset/Contents.json",
+    "max-app/max-app/Assets.xcassets/SurfaceElevated.colorset/Contents.json",
+    "max-app/max-app/Assets.xcassets/SurfaceHover.colorset/Contents.json",
+    "max-app/max-app/Assets.xcassets/SurfaceSecondary.colorset/Contents.json",
+    "max-app/max-app/Assets.xcassets/SurfaceSelected.colorset/Contents.json",
+    "max-app/max-app/Assets.xcassets/TextPrimary.colorset/Contents.json",
+    "max-app/max-app/Assets.xcassets/TextSecondary.colorset/Contents.json",
+    "max-app/max-app/Shared/DesignSystem/PROVENANCE.md",
+    "skills-lock.json"
+  ],
+  "semantic_coverage": {
+    ".claude/skills/learning/SKILL.md": 59,
+    "AGENT.md": 68,
+    "BACKLOG.md": 45,
+    "README.md": 0,
+    "backend/README.md": 261,
+    "backend/documentation/BUGS.md": 45,
+    "backend/prompts/gpt_prompt.md": 31,
+    "backend/prompts/qwen_prompt.md": 29,
+    "backend/prompts/system_prompt.md": 31,
+    "backend/prompts/title_gen_prompt.md": 6,
+    "backend/requirements-laya.txt": 9,
+    "backend/requirements.txt": 4,
+    "docs/MAX_PLAN.md": 334,
+    "backend/.env.example": 10,
+    "backend/.gitignore": 1,
+    "backend/models/.gitignore": 1,
+    "logo/README.md": 102,
+    "logo/index.html": 36,
+    "max-app/AGENT.md": 209,
+    "max-app/CLAUDE.md": 209,
+    "max-app/DESIGN.md": 137,
+    "max-app/THIRD_PARTY/NOTICE.md": 19,
+    "max-app/THIRD_PARTY/enchanted-LICENSE.txt": 201,
+    "max-app/max-app/Shared/DesignSystem/PROVENANCE.md": 39,
+    "logo/styles.css": 51,
+    "max-app/.gitignore": 2,
+    "max-app/max-app.xcodeproj/project.pbxproj": 386,
+    "max-app/max-app.xcodeproj/project.xcworkspace/contents.xcworkspacedata": 7,
+    "max-app/max-app.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved": 33,
+    "logo/max-vortex.svg": 12,
+    "logo/v612-mon-40-logocorporate.jpg": 0,
+    "max-app/max-app/AppIcon.icon/Assets/vortex.svg": 12,
+    "max-app/max-app/Assets.xcassets/AppIcon.appiconset/icon_1024x1024.png": 0,
+    "max-app/max-app/Assets.xcassets/AppIcon.appiconset/icon_128x128.png": 0,
+    "max-app/max-app/Assets.xcassets/AppIcon.appiconset/icon_16x16.png": 0,
+    "max-app/max-app/Assets.xcassets/AppIcon.appiconset/icon_256x256 1.png": 0,
+    "max-app/max-app/Assets.xcassets/AppIcon.appiconset/icon_256x256.png": 0,
+    "max-app/max-app/Assets.xcassets/AppIcon.appiconset/icon_32x32 1.png": 0,
+    "max-app/max-app/Assets.xcassets/AppIcon.appiconset/icon_32x32.png": 0,
+    "max-app/max-app/Assets.xcassets/AppIcon.appiconset/icon_512x512 1.png": 0,
+    "max-app/max-app/Assets.xcassets/AppIcon.appiconset/icon_512x512.png": 0,
+    "max-app/max-app/Assets.xcassets/AppIcon.appiconset/icon_64x64.png": 0,
+    "max-app/max-app/Assets.xcassets/DockIconDark.imageset/icon.png": 0,
+    "max-app/max-app/Assets.xcassets/DockIconLight.imageset/icon.png": 0,
+    "max-app/max-app/Assets.xcassets/Logo.imageset/icon-dark-1024.png": 0,
+    "max-app/max-app/Assets.xcassets/Logo.imageset/icon-dark-2048.png": 0,
+    "max-app/max-app/Assets.xcassets/Logo.imageset/icon_1024x1024 1.png": 0,
+    "max-app/max-app/Assets.xcassets/Logo.imageset/icon_1024x1024.png": 0,
+    "max-app/max-app/Assets.xcassets/LogoMark.imageset/logo-mark.svg": 12,
+    "AGENTS.md": 25,
+    ".gitignore": 12,
+    ".graphifyignore": 12,
+    "PROJECT_MEMORY.md": 15
+  },
+  "semantic_tokens": "unavailable; not measured zero",
+  "limitations": [
+    "AST is a navigation approximation, not complete runtime call analysis",
+    "Undirected graph merges some repeated relationships; see HEALTH.json",
+    "Documentation may describe planned or historical behavior"
+  ]
+}

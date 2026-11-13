@@ -1,0 +1,12 @@
+# Repository sources are in scope; runtime data and tool/build outputs are not.
+.git/
+graphify-out/
+backend/.env
+backend/.venv/
+backend/database/*.db
+backend/database/*.db-*
+backend/models/laya/
+**/__pycache__/
+max-app/.build/
+**/xcuserdata/
+.DS_Store
