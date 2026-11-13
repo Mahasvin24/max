@@ -8,6 +8,7 @@ struct ContentView: View {
     @State private var navigation = WorkspaceNavigation()
     @State private var workStore = WorkStore()
     @State private var sidebarVisible = true
+    @AppStorage("maxServerURL") private var server = TrialConnection.baseURL
 
     var body: some View {
         HSplitView {
@@ -19,6 +20,7 @@ struct ContentView: View {
                     destination: navigation.destination,
                     onRoutine: { navigation.show(.routine) },
                     onGoals: { navigation.show(.goals) },
+                    onTrial: { navigation.show($0) },
                     onNewChat: newChat,
                     onSelect: selectConversation,
                     onDelete: { conversation in
@@ -40,6 +42,10 @@ struct ContentView: View {
                     RoutineScreen(onTalkToMax: { navigation.show(.chat) })
                 case .goals:
                     WorkScreen(store: workStore, onTalkToMax: { navigation.show(.chat) })
+                case .plans: TrialScreen(page: .plans).id(navigation.destination)
+                case .calendar: TrialScreen(page: .calendar).id(navigation.destination)
+                case .trends: TrendsScreen().id(navigation.destination)
+                case .connection: TrialScreen(page: .connection).id(navigation.destination)
                 case .chat:
                     ChatScreen(viewModel: viewModel, text: $navigation.draft, focusRequest: navigation.focusRequest)
                 }
@@ -61,6 +67,11 @@ struct ContentView: View {
                 guard !Task.isCancelled else { return }
                 await viewModel.refreshInBackground()
             }
+        }
+        .onChange(of: server) {
+            workStore = WorkStore()
+            navigation.newChat(using: viewModel)
+            Task { await viewModel.fetchAllConversations() }
         }
         .onChange(of: RoutineStore.shared.requestedConversationID, initial: true) { _, id in
             guard let id else { return }

@@ -16,7 +16,7 @@ final class RoutineStore {
     private var refreshing = false
     private var delivered: Set<String>
     private var queued: [RoutineAction]
-    private let persistence: RoutinePersistence
+    private var persistence: RoutinePersistence
 
     private init() {
         let persistence = RoutinePersistence(defaults: .standard, backendURL: Constants.API.baseURL)
@@ -53,13 +53,26 @@ final class RoutineStore {
         }
     }
 
+    private func refreshConnection() {
+        let server = Constants.API.baseURL
+        guard persistence.backendURL != server else { return }
+        persistence = RoutinePersistence(defaults: .standard, backendURL: server)
+        delivered = persistence.loadDelivered()
+        queued = persistence.loadQueue()
+        snapshot = nil
+        error = nil
+    }
+
     func refresh() async {
         guard !refreshing else { return }
+        refreshConnection()
+        let server = persistence.backendURL
         refreshing = true
         defer { refreshing = false }
         do {
             // Persist user actions before acknowledging any newly pending reminders.
             while let action = queued.first {
+                guard server == Constants.API.baseURL else { return }
                 // An offline snooze that has already elapsed must not block later check-offs.
                 if action.isExpiredSnooze(at: .now) {
                     queued.removeFirst()
@@ -70,7 +83,10 @@ final class RoutineStore {
                 queued.removeFirst()
                 persistQueue()
             }
-            snapshot = try await APIClient.Routines.snapshot()
+            guard server == Constants.API.baseURL else { return }
+            let updated = try await APIClient.Routines.snapshot()
+            guard server == Constants.API.baseURL else { return }
+            snapshot = updated
             error = nil
             await clearFinishedNotifications()
         } catch {
@@ -93,6 +109,7 @@ final class RoutineStore {
     }
 
     func act(_ ids: [Int], _ action: String, minutes: Int = 20) async {
+        refreshConnection()
         let until = action == "snooze" ? RoutineDate.stamp(.now.addingTimeInterval(Double(minutes) * 60)) : nil
         queued.append(RoutineAction(occurrenceIds: ids, action: action, until: until))
         persistQueue()
@@ -104,6 +121,7 @@ final class RoutineStore {
     }
 
     func snoozeNight(_ day: String) async {
+        refreshConnection()
         queued.append(RoutineAction(occurrenceIds: [], action: "snooze",
             until: RoutineDate.stamp(.now.addingTimeInterval(20 * 60)), nightDay: day))
         persistQueue()
@@ -118,13 +136,16 @@ final class RoutineStore {
     }
 
     private func postNotices() async {
-        guard !posting, queued.isEmpty, error == nil else { return }
+        guard !posting, !refreshing, queued.isEmpty, error == nil else { return }
+        let server = persistence.backendURL
+        guard server == Constants.API.baseURL else { return }
         posting = true
         defer { posting = false }
         do {
             let center = UNUserNotificationCenter.current()
             let settings = await center.notificationSettings()
             let notices = try await APIClient.Routines.notices()
+            guard server == Constants.API.baseURL else { return }
             guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else {
                 for notice in notices { try await APIClient.Routines.delivery(notice.id, state: "blocked") }
                 notificationWarning = "Enable Max notifications in System Settings to receive routine nudges."
@@ -132,6 +153,7 @@ final class RoutineStore {
             }
             notificationWarning = nil
             for notice in notices {
+                guard server == Constants.API.baseURL else { return }
                 if !delivered.contains(notice.id) {
                     let content = UNMutableNotificationContent()
                     content.title = notice.title
@@ -156,6 +178,7 @@ final class RoutineStore {
                     delivered.insert(notice.id)
                     persistence.saveDelivered(delivered)
                 }
+                guard server == Constants.API.baseURL else { return }
                 try await APIClient.Routines.ack(notice.id)
             }
         } catch { self.error = error.localizedDescription }

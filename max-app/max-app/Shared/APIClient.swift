@@ -123,6 +123,7 @@ nonisolated struct APIClient {
                             throw APIError.invalidURL
                         }
                         var req = URLRequest(url: url)
+                        TrialConnection.authorize(&req)
                         req.httpMethod = APIClient.Method.post.rawValue
                         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
@@ -242,6 +243,7 @@ nonisolated struct APIClient {
 
         // request
         var req = URLRequest(url: url)
+        TrialConnection.authorize(&req)
         req.httpMethod = method.rawValue
         if let body {
             let encoder = JSONEncoder()
