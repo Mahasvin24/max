@@ -10,3 +10,6 @@ graphify-out/chunks.json
 graphify-out/.graphify*
 graphify-out/.vocab.txt
 graphify-out/.needs_update
+
+whatsapp/session/
+whatsapp/node_modules/
