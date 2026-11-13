@@ -26,18 +26,21 @@ def complete(messages, *, provider=None, max_tokens=MAX_OUTPUT_TOKENS, **kwargs)
 
 def message(messages: list):
     from .routine_tools import TOOLS, context, execute
+    from . import work_tools
     latest = next((m for m in reversed(messages) if m['role'] == 'user'), {})
 
     def stream():
         from .turns import lock
         with lock:
-            prepared = [{'role': 'system', 'content': config.SYSTEM_PROMPT + '\n' + context(latest.get('content', ''))}]
+            prepared = [{'role': 'system', 'content': config.SYSTEM_PROMPT + '\n' + context(latest.get('content', '')) + work_tools.CONTEXT}]
             from database import memory
             history = memory.prepare_history(messages[-40:])
             prepared.extend({'role': m['role'], 'content': m['content']} for m in history)
-            yield from run_tools(prepared, TOOLS,
-                lambda name, args: execute(name, args, config.MODEL, source_message_id=latest.get('id')),
-                stream_final=True)
+            def dispatch(name, arguments):
+                if name in work_tools.DEFINITIONS:
+                    return work_tools.execute(name, arguments, source_message_id=latest.get('id'))
+                return execute(name, arguments, config.MODEL, source_message_id=latest.get('id'))
+            yield from run_tools(prepared, TOOLS + work_tools.TOOLS, dispatch, stream_final=True)
     return stream()
 
 
