@@ -54,6 +54,7 @@ def save(values, memory_id=None, now=None, source_message_id=None):
         expiry = db.midnight(now)
     topic = (values.get('topic') or '').strip().lower() or None
     with _connection() as c:
+        c.execute('BEGIN IMMEDIATE')
         if source_message_id is not None and not c.execute("SELECT 1 FROM messages WHERE id=? AND role='user'",(source_message_id,)).fetchone():
             raise ValueError('Memory source must be an actual user message')
         if source_message_id and c.execute('SELECT 1 FROM memory_suppressed_sources WHERE message_id=?',(source_message_id,)).fetchone():
@@ -69,6 +70,9 @@ def save(values, memory_id=None, now=None, source_message_id=None):
             raise ValueError('Memory not found or already forgotten; do not resurrect it from history')
         args = (values['fact'],expiry,int(values.get('pause_ordinary',False)),kind,start,at,source_message_id,topic)
         if old:
+            fields = ('fact', 'expires_at', 'pause_ordinary', 'kind', 'valid_from')
+            if all(old[field] == value for field, value in zip(fields, args)) and old['topic'] == topic:
+                return {'id': memory_id}
             if old['source_message_id'] and old['source_message_id'] != source_message_id:
                 c.execute('INSERT OR IGNORE INTO memory_suppressed_sources VALUES(?)',(old['source_message_id'],))
                 c.execute('DELETE FROM memory_episodes WHERE message_id=?',(old['source_message_id'],))
@@ -135,3 +139,38 @@ def prepare_history(messages):
         suppressed = {r['message_id'] for r in c.execute('SELECT message_id FROM memory_suppressed_sources')}
     return [dict(m,content='[Earlier user evidence was corrected or forgotten. Use current memory and new statements.]')
             if m.get('id') in suppressed else m for m in messages]
+
+
+def search_transcript(query, *, recent=False):
+    from datetime import timedelta
+    from . import routines
+
+    query = query.strip()
+    if not 1 <= len(query) <= 200:
+        raise ValueError('Search requires 1–200 characters')
+    since = routines.stamp(routines.now_utc() - timedelta(hours=24)) if recent else None
+    with _connection() as conn:
+        rows = conn.execute("""SELECT m.id,m.conversation_id,m.created_at,m.content
+            FROM messages m WHERE m.role='user' AND instr(lower(m.content),lower(?))>0
+            AND (? IS NULL OR julianday(m.created_at)>=julianday(?))
+            AND NOT EXISTS (SELECT 1 FROM memory_suppressed_sources s WHERE s.message_id=m.id)
+            ORDER BY m.id DESC LIMIT 30""", (query, since, since)).fetchall()
+    return {'items': [dict(row) for row in rows]}
+
+
+def save_consolidated(topic, fact, source_message_id, now):
+    """An older source can add a new topic, but cannot replace present understanding."""
+    from . import routines
+
+    topic = topic.strip().lower()
+    at = routines.stamp(now)
+    with _connection() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        if not conn.execute("SELECT 1 FROM messages WHERE id=? AND role='user'", (source_message_id,)).fetchone():
+            return
+        if conn.execute('SELECT 1 FROM memory_suppressed_sources WHERE message_id=?', (source_message_id,)).fetchone():
+            return
+        if conn.execute('SELECT 1 FROM routine_memory WHERE topic=? OR fact=?', (topic, fact)).fetchone():
+            return
+        conn.execute("""INSERT INTO routine_memory(fact,pause_ordinary,kind,updated_at,source_message_id,topic,created_at)
+            VALUES(?,0,'long_term',?,?,?,?)""", (fact, at, source_message_id, topic, at))

@@ -35,10 +35,13 @@ def create(title: str) -> dict[str, Any]:
 def list_all() -> list[dict[str, Any]]:
     with _connection() as conn:
         cursor = conn.cursor()
+        has_whatsapp = conn.execute("SELECT 1 FROM sqlite_master WHERE name='whatsapp_thread'").fetchone()
+        private = 'WHERE id NOT IN (SELECT conversation_id FROM whatsapp_thread WHERE conversation_id IS NOT NULL)' if has_whatsapp else ''
         cursor.execute(
-            """
+            f"""
             SELECT id, title, created_at, updated_at 
             FROM conversations 
+            {private}
             ORDER BY updated_at DESC
             """
         )
@@ -97,3 +100,9 @@ def fetch_conversation_previews() -> dict[str, str]:
         res[convo["conversation_id"]] = f"{convo["title"]}"
 
     return res
+
+
+
+def is_whatsapp(conversation_id):
+    with _connection() as conn:
+        return conn.execute('SELECT 1 FROM whatsapp_thread WHERE conversation_id=?', (conversation_id,)).fetchone() is not None

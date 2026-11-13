@@ -25,6 +25,8 @@ def fetch_conversation_history():
 @router.delete("/conversations")
 def delete_conversation():
     conversation_id = query("conversation_id")
+    if db.conversations.is_whatsapp(conversation_id):
+        raise NotFound()
     db.conversations.delete(conversation_id)
     return {"status": "ok"}
 
@@ -32,6 +34,8 @@ def delete_conversation():
 @router.get("/messages")
 def get_messages_for_conversation():
     conversation_id = query("conversation_id")
+    if db.conversations.is_whatsapp(conversation_id):
+        raise NotFound()
     return db.messages.list_for_conversation(conversation_id)
 
 """ Send a message and get agent response. """
@@ -55,17 +59,18 @@ def message_agent(body: Message):
         conv_id = message.conversation.conversation_id
 
     # Invalid conversation id case
-    if not db.conversations.exists(conv_id):
+    if not db.conversations.exists(conv_id) or db.conversations.is_whatsapp(conv_id):
         raise NotFound(description=f"Conversation {conv_id} not found.")
 
     # add user message to table
     user_message = db.messages.create(conv_id, "user", message.content)
 
-    from database import proactive
+    from database import memory, proactive
+    memory.record_episode(user_message["id"])
     proactive.note_interaction()
 
     # agent response
-    messages = db.messages.list_for_conversation(conv_id)
+    messages = [row for row in db.messages.list_for_conversation(conv_id) if row["id"] <= user_message["id"]]
 
     def stream(messages):
         yield sse_format(
@@ -90,9 +95,6 @@ def message_agent(body: Message):
         # add agent message to table
         content = "".join(pieces)
         obj = db.messages.create(conv_id, "assistant", content)
-
-        from database import memory
-        memory.record_episode(user_message["id"])
 
         # create title for new conversations
         if is_new:

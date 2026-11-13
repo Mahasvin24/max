@@ -1,5 +1,5 @@
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timezone
 from contextlib import contextmanager
 
 import config
@@ -24,4 +24,4 @@ def _connection():
 
 """ current time """
 def _get_time():
-    return datetime.now().isoformat()
+    return datetime.now(timezone.utc).isoformat()

@@ -1,5 +1,8 @@
 """Claude chat, routine tools, and title generation through the configured gateway."""
 import json
+import logging
+
+from database import model_usage
 
 from anthropic import Anthropic, APIError
 
@@ -9,6 +12,19 @@ from .schemas import Message
 # config loads backend/.env before the SDK reads ANTHROPIC_API_KEY / BASE_URL.
 client = Anthropic()
 MAX_OUTPUT_TOKENS = 1000
+log = logging.getLogger(__name__)
+
+
+def reported_usage(value):
+    usage = getattr(value, 'usage', None)
+    return usage.model_dump(exclude_none=True) if hasattr(usage, 'model_dump') else {}
+
+
+def record_usage(streamed, usage):
+    try:
+        model_usage.record(config.MODEL, streamed, usage)
+    except Exception:
+        log.exception('Could not record model usage')
 
 
 def text_content(response):
@@ -19,28 +35,51 @@ def complete(messages, *, provider=None, max_tokens=MAX_OUTPUT_TOKENS, **kwargs)
     """Separate system instructions for Anthropic's native Messages API."""
     system = '\n'.join(m['content'] for m in messages if m['role'] == 'system')
     history = [m for m in messages if m['role'] != 'system']
-    return (provider or client.with_options(timeout=25, max_retries=2)).messages.create(
+    response = (provider or client.with_options(timeout=25, max_retries=2)).messages.create(
         model=config.MODEL, system=system, messages=history,
         max_tokens=max_tokens, **kwargs)
+    if not kwargs.get('stream'):
+        record_usage(False, reported_usage(response))
+    return response
 
 
 def message(messages: list):
     from .routine_tools import TOOLS, context, execute
-    from . import work_tools
+    from . import calendar_tools, plan_tools, work_tools
     latest = next((m for m in reversed(messages) if m['role'] == 'user'), {})
 
     def stream():
         from .turns import lock
         with lock:
-            prepared = [{'role': 'system', 'content': config.SYSTEM_PROMPT + '\n' + context(latest.get('content', '')) + work_tools.CONTEXT}]
+            confirmation = plan_tools.confirmation(latest) or calendar_tools.confirmation(latest.get('content', ''))
+            if confirmation is not None:
+                yield confirmation
+                return
+            reviews = {}
+            calendar_reviews = []
+            prepared = [{'role': 'system', 'content': config.SYSTEM_PROMPT + '\n' + context(latest.get('content', '')) + work_tools.CONTEXT + plan_tools.CONTEXT}]
             from database import memory
             history = memory.prepare_history(messages[-40:])
             prepared.extend({'role': m['role'], 'content': m['content']} for m in history)
             def dispatch(name, arguments):
                 if name in work_tools.DEFINITIONS:
                     return work_tools.execute(name, arguments, source_message_id=latest.get('id'))
+                if name in calendar_tools.DEFINITIONS:
+                    result = calendar_tools.execute(name, arguments, latest.get('id'))
+                    if 'confirmation_text' in result:
+                        calendar_reviews.append(result['confirmation_text'])
+                    return result
+                if name in plan_tools.DEFINITIONS:
+                    result = plan_tools.execute(name, arguments)
+                    if 'draft' in result:
+                        reviews[result['id']] = result
+                    return result
                 return execute(name, arguments, config.MODEL, source_message_id=latest.get('id'))
-            yield from run_tools(prepared, TOOLS + work_tools.TOOLS, dispatch, stream_final=True)
+            yield from run_tools(prepared, TOOLS + work_tools.TOOLS + plan_tools.TOOLS + calendar_tools.TOOLS, dispatch, stream_final=True)
+            for plan in reviews.values():
+                yield plan_tools.review_text(plan)
+            for review in calendar_reviews:
+                yield "\n\n" + review
     return stream()
 
 
@@ -121,9 +160,14 @@ def run_tools(messages, tools, dispatch, stream_final=True):
             'Tool use is complete for this turn. Respond naturally using the confirmed tool results, '
             'or ask any outstanding clarification. Do not output tool calls or claim unconfirmed actions.'})
         response = complete(final_messages, provider=provider, max_tokens=1500, stream=True)
+        usage = {}
         try:
             received_text = False
             for event in response:
+                if event.type == 'message_start':
+                    usage.update(reported_usage(event.message))
+                elif event.type == 'message_delta':
+                    usage.update(reported_usage(event))
                 if event.type == 'content_block_delta' and event.delta.type == 'text_delta' and event.delta.text:
                     received_text = True
                     yield event.delta.text
@@ -131,6 +175,7 @@ def run_tools(messages, tools, dispatch, stream_final=True):
                 raise RuntimeError('The agent returned an empty final reply')
         finally:
             response.close()
+            record_usage(True, usage)
     return stream()
 
 

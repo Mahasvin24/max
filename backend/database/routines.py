@@ -58,6 +58,8 @@ def initialize():
         if 'due_time' not in habit_columns:
             c.execute('ALTER TABLE routine_habits ADD COLUMN due_time TEXT')
         occurrence_columns = {r['name'] for r in c.execute('PRAGMA table_info(routine_occurrences)')}
+        if 'outcome_source' not in occurrence_columns:
+            c.execute('ALTER TABLE routine_occurrences ADD COLUMN outcome_source TEXT')
         if 'deadline_confirmed' not in occurrence_columns:
             c.execute('ALTER TABLE routine_occurrences ADD COLUMN deadline_confirmed INTEGER NOT NULL DEFAULT 1')
             c.execute("UPDATE routine_occurrences SET deadline_confirmed=0 WHERE status='pending'")
@@ -127,7 +129,7 @@ def reconcile(now=None):
                 VALUES(?,?,?,?,?,?,?,?,?,?,?)''',
                 (row['id'],row['group_id'],local.date().isoformat(),row['name'],row['group_name'],
                  row['medication'],at('00:00'),due,cutoff,due,int(confirmed)))
-        c.execute("UPDATE routine_occurrences SET status='missed' WHERE status='pending' AND deadline_confirmed=1 AND cutoff_at<=?", (stamp(now),))
+        c.execute("UPDATE routine_occurrences SET status='missed',outcome_source='cutoff' WHERE status='pending' AND deadline_confirmed=1 AND cutoff_at<=?", (stamp(now),))
         night_routine.reconcile(c,now,cfg)
 
 
@@ -197,7 +199,7 @@ def archive(kind, identifier):
             raise ValueError('Routine not found')
         field = 'group_id' if kind == 'group' else 'habit_id'
         # Explicitly archiving cancels today's outstanding occurrences without deleting history.
-        c.execute(f"UPDATE routine_occurrences SET status='skipped' WHERE {field}=? AND status='pending' AND cutoff_at>?",(identifier,now))
+        c.execute(f"UPDATE routine_occurrences SET status='skipped',outcome_source='archive' WHERE {field}=? AND status='pending' AND cutoff_at>?",(identifier,now))
     return {'status':'ok'}
 
 
@@ -215,9 +217,9 @@ def act(occurrence_ids, action, until=None, now=None, night_day=None):
             if row is None:
                 raise ValueError('Occurrence not found')
             if action == 'done':
-                c.execute("UPDATE routine_occurrences SET status='completed',completed_at=COALESCE(completed_at,?),snoozed_until=NULL WHERE id=?",(stamp(now),identifier))
+                c.execute("UPDATE routine_occurrences SET status='completed',outcome_source='checkoff',completed_at=COALESCE(completed_at,?),snoozed_until=NULL WHERE id=?",(stamp(now),identifier))
             elif action == 'skip':
-                c.execute("UPDATE routine_occurrences SET status='skipped',completed_at=NULL,snoozed_until=NULL WHERE id=?",(identifier,))
+                c.execute("UPDATE routine_occurrences SET status='skipped',outcome_source='explicit_skip',completed_at=NULL,snoozed_until=NULL WHERE id=?",(identifier,))
             elif row['status'] == 'pending':
                 c.execute('UPDATE routine_occurrences SET snoozed_until=?,next_check_at=? WHERE id=?',(until,until,identifier))
     return {'status':'ok'}
@@ -305,6 +307,17 @@ def notifications(now=None):
         rows = c.execute("SELECT * FROM routine_decisions WHERE delivery_state IN ('pending','blocked','failed') ORDER BY created_at").fetchall()
         result = []
         for row in rows:
+            if proactive.routed_delivery() and c.execute(
+                    "SELECT 1 FROM sqlite_master WHERE name='outreach'").fetchone():
+                from services import outreach_policy
+                delivery = c.execute("SELECT * FROM outreach WHERE key IN (?,?) AND channel='app'",
+                                     (row['id'], 'routine:' + row['id'])).fetchone()
+                policy = delivery or {'kind': 'routine', 'reference': row['id']}
+                if not outreach_policy.allowed(c, policy, now):
+                    continue
+                if delivery and (delivery['expires_at'] <= stamp(now) or not outreach_policy.relevant(c, delivery, now)):
+                    c.execute("UPDATE routine_decisions SET delivery_state='cancelled' WHERE id=?", (row['id'],))
+                    continue
             if row['kind'] == 'checkin':
                 if not proactive.allowed(c,now) or memory.paused(c,stamp(now)) or datetime.fromisoformat(row['created_at']) < now-timedelta(minutes=20):
                     c.execute("UPDATE routine_decisions SET delivery_state='cancelled' WHERE id=?",(row['id'],))

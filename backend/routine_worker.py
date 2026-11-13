@@ -14,13 +14,14 @@ CHECKIN_TOOL = {'type':'function','function':{
         'message':{'type':'string','maxLength':300},
         'addressed_follow_up_ids':{'type':'array','items':{'type':'integer'},'description':'Only IDs of promised follow-ups actually addressed by this message.'},
         'reason':{'type':'string','minLength':1,'maxLength':500},
-        'minutes':{'type':'integer','minimum':20,'maximum':180}},
+        'minutes':{'type':'integer','minimum':1,'maximum':180}},
         'required':['action','reason'],'additionalProperties':False}}}
 
 
 def run_once():
     from agent.llm import run_tools
     from agent.routine_tools import TOOLS, context, execute
+    from agent import plan_tools
     from agent.turns import lock
     if not lock.acquire(blocking=False):
         return False
@@ -62,8 +63,8 @@ def run_once():
                 return {'error':'This wake already has a persisted decision'}
             if action not in ('notify','wait') or not reason.strip() or (action=='notify' and not message.strip()):
                 return {'error':'Supply notify/wait, a reason, and a message when notifying'}
-            if not 20 <= minutes <= 180 or len(message)>300:
-                return {'error':'Use 20–180 minutes and a message of at most 300 characters'}
+            if not 1 <= minutes <= 180 or len(message)>300:
+                return {'error':'Use 1–180 minutes and a message of at most 300 characters'}
             if action != 'notify':
                 addressed_follow_up_ids = []
             result = None
@@ -89,6 +90,8 @@ def run_once():
                 values = json.loads(arguments)
                 if name == 'decide_checkin':
                     return decide(**values)
+                if name == 'get_progress':
+                    return plan_tools.execute(name, arguments)
                 if name in ('get_routines','search_memory'):
                     return execute(name,arguments,config.MODEL)
                 return {'error':'Background turns may only read context and decide whether to check in'}
@@ -96,14 +99,17 @@ def run_once():
                 return {'error':str(error)}
 
         try:
-            tools = [t for t in TOOLS if t['function']['name'] in ('get_routines','search_memory')] + [CHECKIN_TOOL]
+            tools = [t for t in TOOLS if t['function']['name'] in ('get_routines','search_memory')]
+            if proactive.routed_delivery():
+                tools.extend(t for t in plan_tools.TOOLS if t['function']['name'] == 'get_progress')
+            tools.append(CHECKIN_TOOL)
             run_tools([{'role':'system','content':context()},
                        {'role':'user','content':
                         'Background wake. Call decide_checkin exactly once. Silence (wait) is often appropriate. '
                         'Include addressed_follow_up_ids only for promises actually addressed in the message. '
                         'Address the specific routine or promised follow-up if present; a heartbeat alone is not a reason to interrupt. '
                         'Without an eligible routine candidate, never use a heartbeat to bypass snoozes, untimed habits, or a bedtime cutoff. '
-                        'Use fresh state and active memory. Pending means not submitted; requested only means submitted to macOS, not seen. '
+                        'Use fresh state and active memory. Query progress when assessing a goal or a sustained routine change. Pending means not submitted; requested only means submitted to macOS, not seen. '
                         'Do not invent personal facts or treat proactive messages as user evidence. '
                         'Do not defer an unfinished obligation merely because a previous notification is pending. '
                         'Avoid repetitive generic check-ins. If the user recently answered, use that context. '
@@ -112,6 +118,11 @@ def run_once():
                       tools,dispatch,stream_final=False)
         except Exception:
             log.exception('Routine agent failed; applying reminder fallback')
+            from database import delivery
+            try:
+                delivery.report_model_outage(now)
+            except Exception:
+                log.exception('Could not queue model outage notice')
         if not decided:
             if candidate:
                 if wind_down:
@@ -135,9 +146,34 @@ def run_once():
         lock.release()
 
 
+def run_scheduled(last_sync, last_consolidation):
+    import accountability
+    import google_calendar
+    from agent import consolidation
+
+    now = db.now_utc()
+    if last_sync is None or (now - last_sync).total_seconds() >= 120:
+        try:
+            google_calendar.sync()
+        except Exception:
+            log.exception('Calendar sync failed')
+        last_sync = now
+    accountability.schedule(now)
+    accountability.route(now)
+    if last_consolidation is None or (now - last_consolidation).total_seconds() >= 3600:
+        try:
+            consolidation.run(now)
+        except Exception:
+            log.exception('Memory consolidation failed')
+        last_consolidation = now
+    return last_sync, last_consolidation
+
+
 async def run():
+    last_sync = last_consolidation = None
     while True:
         try:
+            last_sync, last_consolidation = await asyncio.to_thread(run_scheduled, last_sync, last_consolidation)
             await asyncio.to_thread(run_once)
         except asyncio.CancelledError:
             raise
@@ -151,4 +187,8 @@ if __name__ == '__main__':
     logging.basicConfig(level=logging.INFO)
     database.tables.create_tables()
     db.initialize()
+    from agent import consolidation
+    from database import calendar, delivery, model_usage, plans, progress, work
+    for module in (work, model_usage, plans, progress, calendar, delivery, consolidation):
+        module.initialize()
     asyncio.run(run())

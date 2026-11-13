@@ -1,5 +1,6 @@
 """Shared wake checkpoints, commitments, and atomic chat/notification publication."""
 import json
+import os
 import uuid
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -30,6 +31,10 @@ def initialize(c):
         c.execute('ALTER TABLE agent_clock ADD COLUMN last_interaction_at TEXT')
     c.execute('INSERT OR IGNORE INTO agent_clock(id,next_check_at) VALUES(1,?)',
               (db.stamp(db.now_utc()+timedelta(minutes=30)),))
+
+
+def routed_delivery():
+    return bool(os.getenv('MAX_API_TOKEN') or os.getenv('MAX_BRIDGE_TOKEN'))
 
 
 def allowed(c, now):
@@ -77,7 +82,7 @@ def claim(now=None):
     with _connection() as c:
         c.execute('BEGIN IMMEDIATE')
         row = c.execute('SELECT * FROM agent_clock WHERE id=1').fetchone()
-        if row['lease_until'] and row['lease_until'] > at or not allowed(c,now):
+        if (row['lease_until'] and row['lease_until'] > at) or (not routed_delivery() and not allowed(c, now)):
             return None
         c.execute("UPDATE agent_commitments SET state='expired' WHERE state='pending' AND expires_at<=?",(at,))
         due = [dict(r) for r in c.execute("SELECT * FROM agent_commitments WHERE state='pending' AND due_at<=? ORDER BY due_at",(at,))]
@@ -95,8 +100,8 @@ def release(now=None, checked=False):
     with _connection() as c:
         if checked:
             # Rebase on recovery: never replay old heartbeat ticks.
-            c.execute('UPDATE agent_clock SET lease_until=NULL,next_check_at=? WHERE id=1',
-                      (db.stamp(now+timedelta(minutes=30)),))
+            c.execute('UPDATE agent_clock SET lease_until=NULL,next_check_at=CASE WHEN next_check_at<=? THEN ? ELSE next_check_at END WHERE id=1',
+                      (db.stamp(now),db.stamp(now+timedelta(minutes=30))))
         else:
             c.execute('UPDATE agent_clock SET lease_until=NULL WHERE id=1')
 
@@ -107,11 +112,20 @@ def recent(c, now):
                      (db.stamp(now-timedelta(minutes=20)),)).fetchone() is not None
 
 
-def publish_decision(c, identifier, now):
+def publish_decision(c, identifier, now, *, route=True):
     """Must run inside the decision transaction: one durable message before its outbox item."""
     from . import routines as db
     row = c.execute('SELECT * FROM routine_decisions WHERE id=?',(identifier,)).fetchone()
     if not row or row['action'] != 'notify' or row['message_id']:
+        return
+    # Keep legacy app-only installs working until the trial is configured.
+    if (route and routed_delivery()
+            and c.execute("SELECT 1 FROM sqlite_master WHERE name='outreach'").fetchone()):
+        stamp = db.stamp(now)
+        c.execute("""INSERT OR IGNORE INTO outreach(key,kind,reference,ready_at,expires_at,text)
+            VALUES(?,'routine',?,?,?,?)""", ('routine:' + identifier, identifier, stamp,
+                db.stamp(now + timedelta(hours=2)), row['message']))
+        c.execute("UPDATE routine_decisions SET delivery_state='held' WHERE id=?", (identifier,))
         return
     state = c.execute('SELECT conversation_id FROM agent_clock WHERE id=1').fetchone()
     conversation_id = state['conversation_id']
@@ -131,7 +145,7 @@ def complete(run_id, reasons, action, reason, message='', minutes=30, now=None, 
     from . import routines as db, memory
     now = now or db.now_utc()
     at = db.stamp(now)
-    next_at = db.stamp(now+timedelta(minutes=max(20,min(180,minutes))))
+    next_at = db.stamp(now+timedelta(minutes=max(1,min(180,minutes))))
     with _connection() as c:
         c.execute('BEGIN IMMEDIATE')
         if c.execute('SELECT 1 FROM agent_runs WHERE id=?',(run_id,)).fetchone():
@@ -150,6 +164,7 @@ def complete(run_id, reasons, action, reason, message='', minutes=30, now=None, 
                 VALUES(?,0,'[]',?,'notify',?,?, 'agent',?,'pending','checkin')''',
                 (run_id,at,message,reason,next_at))
             publish_decision(c,run_id,now)
+        c.execute('UPDATE agent_clock SET next_check_at=? WHERE id=1', (next_at,))
         for item in reasons.get('commitments',[]):
             if action == 'notify' and item['id'] in (addressed_follow_up_ids or []):
                 c.execute("UPDATE agent_commitments SET state='addressed' WHERE id=? AND state='pending' AND expires_at>?",(item['id'],at))
@@ -170,3 +185,21 @@ def note_interaction():
     from . import routines as db
     with _connection() as c:
         c.execute('UPDATE agent_clock SET last_interaction_at=? WHERE id=1',(db.stamp(db.now_utc()),))
+
+
+def notice_relevant(conn, identifier, now):
+    from . import memory, night, routines
+    row = conn.execute('SELECT * FROM routine_decisions WHERE id=?', (identifier,)).fetchone()
+    if row is None or row['delivery_state'] == 'cancelled':
+        return False
+    if row['kind'] == 'wind_down':
+        return night.notice(conn, row, now) is not None
+    paused = memory.paused(conn, routines.stamp(now))
+    if row['kind'] == 'checkin':
+        return not paused
+    paused = paused or night.ordinary_paused(conn, row['group_id'], now)
+    return any(item['id'] in json.loads(row['occurrence_ids']) and (item['medication'] or not paused)
+               for item in conn.execute("""SELECT id,medication FROM routine_occurrences
+               WHERE group_id=? AND status='pending' AND deadline_confirmed=1 AND cutoff_at>?
+               AND (snoozed_until IS NULL OR snoozed_until<=?)""",
+               (row['group_id'], routines.stamp(now), routines.stamp(now))))

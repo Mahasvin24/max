@@ -120,21 +120,25 @@ def update(kind, identifier, values, *, origin='app', source_message_id=None):
     patch = model.model_validate(values).model_dump(mode='json',exclude_unset=True)
     with _connection() as c:
         c.execute('BEGIN IMMEDIATE')
-        old = _get(c,kind,identifier)
-        _source(c,origin,source_message_id)
-        merged = {key:old[key] for key in (GoalCreate if kind=='goal' else TaskCreate).model_fields}
-        merged.update(patch)
-        (GoalCreate if kind=='goal' else TaskCreate).model_validate(merged)
-        if kind == 'task':
-            _association(c,merged)
-        changes = {key:{'before':old[key],'after':value} for key,value in patch.items() if old[key] != value}
-        if changes:
-            at = now()
-            fields = list(changes)
-            c.execute(f"UPDATE {_table(kind)} SET {','.join(key+'=?' for key in fields)},updated_at=? WHERE id=?",
-                      (*[patch[key] for key in fields],at,identifier))
-            _history(c,kind,identifier,'updated',changes,at,origin,source_message_id)
-        return _get(c,kind,identifier)
+        return update_in_transaction(c, kind, identifier, patch, origin, source_message_id)
+
+
+def update_in_transaction(c, kind, identifier, patch, origin, source_message_id):
+    old = _get(c,kind,identifier)
+    _source(c,origin,source_message_id)
+    merged = {key:old[key] for key in (GoalCreate if kind=='goal' else TaskCreate).model_fields}
+    merged.update(patch)
+    (GoalCreate if kind=='goal' else TaskCreate).model_validate(merged)
+    if kind == 'task':
+        _association(c,merged)
+    changes = {key:{'before':old[key],'after':value} for key,value in patch.items() if old[key] != value}
+    if changes:
+        at = now()
+        fields = list(changes)
+        c.execute(f"UPDATE {_table(kind)} SET {','.join(key+'=?' for key in fields)},updated_at=? WHERE id=?",
+                  (*[patch[key] for key in fields],at,identifier))
+        _history(c,kind,identifier,'updated',changes,at,origin,source_message_id)
+    return _get(c,kind,identifier)
 
 
 def act(kind, identifier, values, *, origin='app', source_message_id=None):
