@@ -19,6 +19,14 @@ final class ChatViewModel {
     private(set) var isSending = false
     private(set) var isAwaitingResponse = false
     private(set) var lastError: String?
+    private(set) var formError: String?
+    private(set) var isSubmittingForm = false
+    private var formEdits: [Int: FormEdit] = [:]
+
+    private struct FormEdit {
+        let revision: Int
+        let fields: ChatFormFields
+    }
 
     @ObservationIgnored private let streamMessage: MessageStream
     @ObservationIgnored private let loadConversationList: ConversationListLoader
@@ -39,6 +47,55 @@ final class ChatViewModel {
 
     func dismissError() { lastError = nil }
 
+    func fields(for form: ChatForm) -> ChatFormFields {
+        guard let edit = formEdits[form.id], edit.revision == form.revision else { return form.fields }
+        return edit.fields
+    }
+
+    func editForm(_ form: ChatForm, fields: ChatFormFields) {
+        formError = nil
+        formEdits[form.id] = FormEdit(revision: form.revision, fields: fields)
+    }
+
+    func submitForm(_ form: ChatForm, discard: Bool = false) async {
+        guard !isSending, !isSubmittingForm, !isLoadingConversation else { return }
+        let selected = conversation.id
+        let requestID = conversationRequestID
+        isSubmittingForm = true
+        formError = nil
+        defer { isSubmittingForm = false }
+        let input = ChatFormInput(id: form.id, revision: form.revision, fields: fields(for: form))
+        do {
+            let result = try await APIClient.Chat.updateForm(conversationID: selected, input: input, discard: discard)
+            guard conversationRequestID == requestID else { return }
+            formEdits[form.id] = nil
+            if let index = messages.firstIndex(where: { $0.form?.id == form.id }) {
+                messages[index].form = result
+            }
+        } catch APIError.requestFailed(let statusCode, _) {
+            guard conversationRequestID == requestID else { return }
+            switch statusCode {
+            case 409:
+                await reloadFormHistory(selected, requestID: requestID)
+                guard conversationRequestID == requestID else { return }
+                formError = "The draft changed. Review the latest version and try again."
+            case 422: formError = "Check the required fields and try again."
+            case 503: formError = "Connect Google Calendar in Settings, then try again."
+            default: formError = discard ? "Couldn’t discard the draft. Try again." : "Couldn’t create this item. Try again."
+            }
+        } catch {
+            guard conversationRequestID == requestID else { return }
+            formError = discard ? "Couldn’t discard the draft. Try again." : "Couldn’t confirm creation. Try again."
+        }
+    }
+
+    private func reloadFormHistory(_ selected: Int, requestID: UUID) async {
+        guard let history = try? await loadMessages(selected),
+              requestID == conversationRequestID, selected == conversation.id else { return }
+        messages = history
+        lastSubmittedMessageID = history.last(where: \.isFromUser)?.id
+    }
+
     /// Invalidates pending work before clearing the visible conversation.
     func startNewChat() {
         conversationRequestID = UUID()
@@ -49,6 +106,7 @@ final class ChatViewModel {
         isSending = false
         isAwaitingResponse = false
         lastError = nil
+        formError = nil
     }
 
     func fetchAllConversations() async {
@@ -73,18 +131,18 @@ final class ChatViewModel {
 
     /// Fetch background messages without replacing optimistic or streamed rows.
     func refreshInBackground() async {
-        guard !isSending, !isLoadingConversation else { return }
+        guard !isSending, !isSubmittingForm, !isLoadingConversation else { return }
         let requestID = conversationRequestID
         let selectedID = conversation.id
         do {
             let list = try await loadConversationList()
-            guard requestID == conversationRequestID, !isSending, !isLoadingConversation else { return }
+            guard requestID == conversationRequestID, !isSending, !isSubmittingForm, !isLoadingConversation else { return }
             conversationList = list
             conversationListStatus = .success
             if let updated = list.conversations.first(where: { $0.id == selectedID }) { conversation = updated }
             guard !conversation.isNew else { return }
             let response = try await loadMessages(selectedID)
-            guard requestID == conversationRequestID, !isSending, !isLoadingConversation else { return }
+            guard requestID == conversationRequestID, !isSending, !isSubmittingForm, !isLoadingConversation else { return }
             messages = response
         } catch {
             // A periodic refresh should not interrupt the composer with an error.
@@ -127,7 +185,12 @@ final class ChatViewModel {
 
     func sendMessage(text: String) async {
         let outgoing = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !outgoing.isEmpty, !isSending, !isLoadingConversation else { return }
+        guard !outgoing.isEmpty, !isSending, !isSubmittingForm, !isLoadingConversation else { return }
+        let draft = messages.reversed().compactMap(\.form).first { $0.state == "draft" }
+        let formInput = draft.flatMap { form in
+            let changed = fields(for: form)
+            return changed == form.fields ? nil : ChatFormInput(id: form.id, revision: form.revision, fields: changed)
+        }
         let requestID = UUID()
         conversationRequestID = requestID
         let pendingConversation = conversation
@@ -147,7 +210,12 @@ final class ChatViewModel {
         var assistantIndex: Int?
         var loadedSelectedHistory = false
         do {
-            for try await event in streamMessage(pendingConversation, outgoing) {
+            let reply: AsyncThrowingStream<APIClient.Chat.StreamEvent, Error> = if let formInput {
+                APIClient.Chat.streamMessage(conversation: pendingConversation, content: outgoing, formDraft: formInput)
+            } else {
+                streamMessage(pendingConversation, outgoing)
+            }
+            for try await event in reply {
                 // The user can navigate while an old request is still finishing.
                 guard conversationRequestID == requestID, !Task.isCancelled else { return }
                 switch event {
@@ -190,6 +258,12 @@ final class ChatViewModel {
                     } else {
                         messages.append(response)
                     }
+                    if let form = response.form {
+                        formEdits[form.id] = nil
+                        for index in messages.indices where messages[index].id != response.id && messages[index].form?.id == form.id {
+                            messages[index].form = nil
+                        }
+                    }
                     if pendingConversation.isNew {
                         // Older servers may not send the early conversation event.
                         if conversation.isNew {
@@ -203,10 +277,17 @@ final class ChatViewModel {
                             lastSubmittedMessageID = history.last(where: \.isFromUser)?.id
                         }
                     }
+                    if formInput != nil, response.form == nil {
+                        await reloadFormHistory(conversation.id, requestID: requestID)
+                    }
                 }
             }
         } catch {
             guard conversationRequestID == requestID, !Task.isCancelled else { return }
+            if formInput != nil {
+                await reloadFormHistory(conversation.id, requestID: requestID)
+            }
+            guard conversationRequestID == requestID else { return }
             lastError = error.localizedDescription
         }
     }

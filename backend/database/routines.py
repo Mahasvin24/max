@@ -168,26 +168,30 @@ def save_group(values, group_id=None):
 
 
 def save_habit(values, habit_id=None):
-    due_time = normalize_clock(values.get('due_time'))
     cfg = settings()
-    today = now_utc().astimezone(ZoneInfo(cfg['timezone'])).date()
     with _connection() as c:
-        if not c.execute('SELECT 1 FROM routine_groups WHERE id=? AND archived=0',(values['group_id'],)).fetchone():
-            raise ValueError('Routine group not found')
-        args = (values['group_id'],values['name'],json.dumps(values['weekdays']),values['medication'],due_time)
-        if habit_id is None:
-            habit_id = c.execute('INSERT INTO routine_habits(group_id,name,weekdays,medication,due_time) VALUES(?,?,?,?,?)',args).lastrowid
-        elif not c.execute('UPDATE routine_habits SET group_id=?,name=?,weekdays=?,medication=?,due_time=? WHERE id=? AND archived=0',(*args,habit_id)).rowcount:
-            raise ValueError('Habit not found')
-        if due_time is None:
-            c.execute("UPDATE routine_occurrences SET deadline_confirmed=0 WHERE habit_id=? AND status='pending'", (habit_id,))
-        else:
-            # A previously unknown target can be confirmed for today immediately.
-            due = stamp(datetime.combine(today, time.fromisoformat(due_time), ZoneInfo(cfg['timezone'])))
-            cutoff = max(due, stamp(datetime.combine(today, time.fromisoformat(cfg['cutoff']), ZoneInfo(cfg['timezone']))))
-            c.execute("""UPDATE routine_occurrences SET due_at=?,next_check_at=?,cutoff_at=?,deadline_confirmed=1
-                WHERE habit_id=? AND day=? AND status='pending' AND deadline_confirmed=0""",
-                (due,due,cutoff,habit_id,today.isoformat()))
+        return save_habit_in_transaction(c, values, cfg, habit_id)
+
+
+def save_habit_in_transaction(c, values, cfg, habit_id=None):
+    due_time = normalize_clock(values.get('due_time'))
+    today = now_utc().astimezone(ZoneInfo(cfg['timezone'])).date()
+    if not c.execute('SELECT 1 FROM routine_groups WHERE id=? AND archived=0',(values['group_id'],)).fetchone():
+        raise ValueError('Routine group not found')
+    args = (values['group_id'],values['name'],json.dumps(values['weekdays']),values['medication'],due_time)
+    if habit_id is None:
+        habit_id = c.execute('INSERT INTO routine_habits(group_id,name,weekdays,medication,due_time) VALUES(?,?,?,?,?)',args).lastrowid
+    elif not c.execute('UPDATE routine_habits SET group_id=?,name=?,weekdays=?,medication=?,due_time=? WHERE id=? AND archived=0',(*args,habit_id)).rowcount:
+        raise ValueError('Habit not found')
+    if due_time is None:
+        c.execute("UPDATE routine_occurrences SET deadline_confirmed=0 WHERE habit_id=? AND status='pending'", (habit_id,))
+    else:
+        # A previously unknown target can be confirmed for today immediately.
+        due = stamp(datetime.combine(today, time.fromisoformat(due_time), ZoneInfo(cfg['timezone'])))
+        cutoff = max(due, stamp(datetime.combine(today, time.fromisoformat(cfg['cutoff']), ZoneInfo(cfg['timezone']))))
+        c.execute("""UPDATE routine_occurrences SET due_at=?,next_check_at=?,cutoff_at=?,deadline_confirmed=1
+            WHERE habit_id=? AND day=? AND status='pending' AND deadline_confirmed=0""",
+            (due,due,cutoff,habit_id,today.isoformat()))
     return {'id': habit_id}
 
 

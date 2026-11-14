@@ -3,6 +3,7 @@ import SwiftUI
 
 struct MessageListView: View {
     let messages: [MessageResponse]
+    var model: ChatViewModel?
     var lastSubmittedMessageID: Int?
     var isAwaitingResponse = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -103,10 +104,15 @@ struct MessageListView: View {
 
     @ViewBuilder
     private func messageRow(_ message: MessageResponse) -> some View {
-        if message.isFromUser {
-            UserMessageView(content: message.content)
-        } else {
-            AssistantMessageView(content: message.content)
+        VStack(alignment: .leading, spacing: AppSpacing.m) {
+            if message.isFromUser {
+                UserMessageView(content: message.content)
+            } else if !message.content.isEmpty {
+                AssistantMessageView(content: message.content)
+            }
+            if let form = message.form, ChatFormCard.supports(form.kind), let model {
+                ChatFormCard(form: form, model: model)
+            }
         }
     }
 }

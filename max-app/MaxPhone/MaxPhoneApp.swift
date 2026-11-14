@@ -73,13 +73,20 @@ private struct PhoneChat: View {
                 ScrollView {
                     LazyVStack(spacing: 16) {
                         ForEach(model.messages) { message in
-                            Text(message.content)
-                                .textSelection(.enabled)
-                                .padding(12)
-                                .frame(maxWidth: .infinity, alignment: message.isFromUser ? .trailing : .leading)
-                                .background(message.isFromUser ? Color.secondary.opacity(0.08) : .clear,
-                                            in: RoundedRectangle(cornerRadius: 12))
-                                .id(message.id)
+                            VStack(alignment: .leading, spacing: 8) {
+                                if !message.content.isEmpty {
+                                    Text(message.content)
+                                        .textSelection(.enabled)
+                                        .padding(12)
+                                        .frame(maxWidth: .infinity, alignment: message.isFromUser ? .trailing : .leading)
+                                        .background(message.isFromUser ? Color.secondary.opacity(0.08) : .clear,
+                                                    in: RoundedRectangle(cornerRadius: 12))
+                                }
+                                if let form = message.form, ChatFormCard.supports(form.kind) {
+                                    ChatFormCard(form: form, model: model)
+                                }
+                            }
+                            .id(message.id)
                         }
                         if model.isAwaitingResponse { ProgressView() }
                         if let error = model.lastError { Text(error).foregroundStyle(.secondary) }
@@ -98,7 +105,7 @@ private struct PhoneChat: View {
                         Task { await model.sendMessage(text: text) }
                     }
                     .labelStyle(.iconOnly)
-                    .disabled(model.isSending || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(model.isSending || model.isSubmittingForm || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
                 .padding()
                 .background(.bar)

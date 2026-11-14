@@ -37,6 +37,77 @@ nonisolated struct ConversationList: Decodable {
 nonisolated struct Message: Encodable {
     var conversation: Conversation
     var content: String
+    var supportsForms: Bool? = nil
+    var formDraft: ChatFormInput? = nil
+}
+
+nonisolated struct ChatFormFields: Codable, Equatable {
+    var title: String?
+    var start: String?
+    var end: String?
+    var location: String?
+    var name: String?
+    var groupId: Int?
+    var weekdays: [Int]?
+    var medication: Bool?
+    var dueTime: String?
+    var untimed: Bool?
+    var notes: String?
+    var goalId: Int?
+    var dueDate: String?
+    var dueAt: String?
+    var description: String?
+    var targetDate: String?
+
+    func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        for key in CodingKeys.allCases {
+            switch key {
+            case .title: try values.encode(title, forKey: key)
+            case .start: try values.encode(start, forKey: key)
+            case .end: try values.encode(end, forKey: key)
+            case .location: try values.encode(location, forKey: key)
+            case .name: try values.encode(name, forKey: key)
+            case .groupId: try values.encode(groupId, forKey: key)
+            case .weekdays: try values.encode(weekdays, forKey: key)
+            case .medication: try values.encode(medication, forKey: key)
+            case .dueTime: try values.encode(dueTime, forKey: key)
+            case .untimed: try values.encode(untimed, forKey: key)
+            case .notes: try values.encode(notes, forKey: key)
+            case .goalId: try values.encode(goalId, forKey: key)
+            case .dueDate: try values.encode(dueDate, forKey: key)
+            case .dueAt: try values.encode(dueAt, forKey: key)
+            case .description: try values.encode(description, forKey: key)
+            case .targetDate: try values.encode(targetDate, forKey: key)
+            }
+        }
+    }
+
+    private enum CodingKeys: String, CodingKey, CaseIterable {
+        case title, start, end, location, name, groupId, weekdays, medication, dueTime, untimed
+        case notes, goalId, dueDate, dueAt, description, targetDate
+    }
+}
+
+nonisolated struct ChatForm: Decodable, Equatable, Identifiable {
+    struct Option: Decodable, Equatable, Identifiable {
+        let id: Int
+        let name: String
+    }
+
+    let id: Int
+    let kind: String
+    let revision: Int
+    let state: String
+    let timezone: String
+    let fields: ChatFormFields
+    let options: [Option]?
+}
+
+nonisolated struct ChatFormInput: Encodable {
+    let id: Int
+    let revision: Int
+    let fields: ChatFormFields
 }
 
 /// backend: `MessageResponse` — one row of the `messages` table.
@@ -46,6 +117,7 @@ nonisolated struct MessageResponse: Decodable, Identifiable {
     var role: String
     var content: String
     var createdAt: String
+    var form: ChatForm? = nil
 
     /// Views branch on this instead of comparing the raw `role` string in several places.
     var isFromUser: Bool { role == "user" }

@@ -38,5 +38,22 @@ struct ChatTransportTests {
         guard case .done(let message) = done else { Issue.record("Lost completion metadata"); return }
         #expect(message.conversationId == 42)
         #expect(message.content == "Hello")
+        #expect(message.form == nil)
+    }
+
+    @Test func eventFormDecodesFromCompletionAndEncodesClearedFields() throws {
+        let event = try APIClient.Chat.decodeStreamEvent(name: "done", payload: #"""
+        {"conversation_id":42,"id":100,"role":"assistant","content":"Details","created_at":"","form":{"id":5,"kind":"calendar_event","revision":2,"state":"draft","timezone":"UTC","fields":{"title":"Seminar"}}}
+        """#)
+        guard case .done(let message) = event, let form = message.form else {
+            Issue.record("Expected an event form on the saved message")
+            return
+        }
+        #expect(form.id == 5)
+        #expect(form.fields.title == "Seminar")
+        let data = try JSONEncoder().encode(ChatFormInput(id: form.id, revision: form.revision, fields: form.fields))
+        let object = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let fields = try #require(object["fields"] as? [String: Any])
+        #expect(fields["location"] is NSNull)
     }
 }

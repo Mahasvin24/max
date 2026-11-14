@@ -23,6 +23,7 @@
 		B15846290DE3479000000049 /* max-app/Features/Trends/TrendsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = B15846290DE347900000002B /* max-app/Features/Trends/TrendsScreen.swift */; };
 		B15846290DE347900000004A /* max-app/Features/Settings/SettingsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = B15846290DE347900000002C /* max-app/Features/Settings/SettingsScreen.swift */; };
 		D36CDAA008F9AD802502071A /* MarkdownUI in Frameworks */ = {isa = PBXBuildFile; productRef = F7C1EE4C6566DF5FCCCC8EBD /* MarkdownUI */; };
+		B15846290DE347900000004B /* ChatFormCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = B15846290DE347900000002D /* ChatFormCard.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -43,6 +44,7 @@
 		B15846290DE347900000002A /* max-app/Features/Trends/TrendsReport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "max-app/Features/Trends/TrendsReport.swift"; sourceTree = SOURCE_ROOT; };
 		B15846290DE347900000002B /* max-app/Features/Trends/TrendsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "max-app/Features/Trends/TrendsScreen.swift"; sourceTree = SOURCE_ROOT; };
 		B15846290DE347900000002C /* max-app/Features/Settings/SettingsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "max-app/Features/Settings/SettingsScreen.swift"; sourceTree = SOURCE_ROOT; };
+		B15846290DE347900000002D /* ChatFormCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "max-app/Features/Chat/Components/ChatFormCard.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -107,6 +109,7 @@
 				B15846290DE3479000000029 /* max-app/../MaxPhone/PhoneAttendance.swift */,
 				B15846290DE347900000002A /* max-app/Features/Trends/TrendsReport.swift */,
 				B15846290DE347900000002B /* max-app/Features/Trends/TrendsScreen.swift */,
+				B15846290DE347900000002D /* ChatFormCard.swift */,
 				B15846290DE347900000002C /* max-app/Features/Settings/SettingsScreen.swift */,
 			);
 			name = "Max iPhone";
@@ -236,6 +239,7 @@
 				B15846290DE3479000000047 /* max-app/../MaxPhone/PhoneAttendance.swift in Sources */,
 				B15846290DE3479000000048 /* max-app/Features/Trends/TrendsReport.swift in Sources */,
 				B15846290DE3479000000049 /* max-app/Features/Trends/TrendsScreen.swift in Sources */,
+				B15846290DE347900000004B /* ChatFormCard.swift in Sources */,
 				B15846290DE347900000004A /* max-app/Features/Settings/SettingsScreen.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

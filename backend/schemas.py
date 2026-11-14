@@ -1,5 +1,6 @@
 from pydantic import BaseModel
 from typing import Optional
+from chat_form_models import FormInput
 
 class Conversation(BaseModel):
     conversation_id: int
@@ -14,6 +15,8 @@ class ConversationList(BaseModel):
 class Message(BaseModel):
     conversation: Conversation
     content: str
+    supports_forms: bool = False
+    form_draft: FormInput | None = None
 
 class MessageResponse(BaseModel):
     conversation_id: int
@@ -21,3 +24,4 @@ class MessageResponse(BaseModel):
     role: str
     content: str
     created_at: str
+    form: dict | None = None

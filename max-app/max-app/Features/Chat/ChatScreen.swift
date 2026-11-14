@@ -28,14 +28,14 @@ struct ChatScreen: View {
                 } else if viewModel.conversation.isNew && viewModel.messages.isEmpty {
                     EmptyChatView()
                 } else {
-                    MessageListView(messages: viewModel.messages,
+                    MessageListView(messages: viewModel.messages, model: viewModel,
                                     lastSubmittedMessageID: viewModel.lastSubmittedMessageID,
                                     isAwaitingResponse: viewModel.isAwaitingResponse)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            ComposerView(text: $text, isSending: viewModel.isSending,
+            ComposerView(text: $text, isSending: viewModel.isSending || viewModel.isSubmittingForm,
                          isLoading: viewModel.isLoadingConversation,
                          isFocused: $isComposerFocused, onSend: send)
                 .frame(maxWidth: AppSpacing.readableWidth)
@@ -50,7 +50,7 @@ struct ChatScreen: View {
 
     private func send() {
         let outgoing = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !outgoing.isEmpty, !viewModel.isSending, !viewModel.isLoadingConversation else { return }
+        guard !outgoing.isEmpty, !viewModel.isSending, !viewModel.isSubmittingForm, !viewModel.isLoadingConversation else { return }
         text = ""
         Task { await viewModel.sendMessage(text: outgoing) }
     }

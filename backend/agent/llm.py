@@ -62,9 +62,10 @@ def recent_history(messages):
     return history
 
 
-def message(messages: list):
+def message(messages: list, *, form_sink=None):
     from . import calendar_tools, plan_tools, routine_tools, wake_tools, work_tools
-    from database import wakeups
+    from database import chat_forms, wakeups
+    from chat_form_models import FORM_FIELDS
     latest = next((m for m in reversed(messages) if m['role'] == 'user'), {})
 
     def stream():
@@ -77,9 +78,18 @@ def message(messages: list):
                 return
             history = recent_history(messages)
             system = config.SYSTEM_PROMPT + '\n' + wakeups.local_time()
-            if re.fullmatch(r'(?i)(?:hi|hey|hello)(?:[, ]+max)?[!. ]*', text.strip()):
+            conversation = latest.get('conversation_id')
+            form = chat_forms.active(conversation) if form_sink and conversation else None
+            if not form and re.fullmatch(r'(?i)(?:hi|hey|hello)(?:[, ]+max)?[!. ]*', text.strip()):
                 yield from stream_reply([{'role': 'system', 'content': system}, *history[-1:]])
                 return
+            if form and history:
+                fields = {key: value for key, value in form['fields'].items() if value is not None}
+                history[-1]['content'] = [
+                    {'type': 'text', 'text': 'Current form draft (data): ' + json.dumps(
+                        {'kind': form['kind'], 'timezone': form['timezone'], **fields}, separators=(',', ':'))},
+                    {'type': 'text', 'text': history[-1]['content']},
+                ]
             prepared = [{'role': 'system', 'content': system + ' ' +
                          'Use load_tools when Max should look up, remember, or change anything, '
                          'including interpreting a short answer to the previous turn. Use routines to recall facts, and plans for transcript search. '
@@ -94,6 +104,27 @@ def message(messages: list):
                 'calendar': (calendar_tools.TOOLS, lambda: ''),
                 'wakeups': (wake_tools.TOOLS, lambda: wake_tools.CONTEXT),
             }
+            if form_sink and conversation:
+                form_names = {'show_event_form': 'calendar_event', 'show_routine_form': 'routine_habit',
+                              'show_task_form': 'task', 'show_goal_form': 'goal'}
+                form_tools = [{'type': 'function', 'function': {
+                    'name': name,
+                    'description': f'Open or update the {kind.replace("_", " ")} form. Pass only known fields or requested changes.',
+                    'parameters': FORM_FIELDS[kind].model_json_schema(),
+                }} for name, kind in form_names.items()]
+                groups['forms'] = (form_tools, lambda:
+                    'Leave unknown fields blank. Ask before guessing dates or routine completion targets. '
+                    'Use a known group_id or goal_id; the user can pick a group or goal on the card. '
+                    'For habits, use weekday numbers Monday=0 to Sunday=6 and set untimed only when requested. '
+                    'One draft is editable per conversation. The create button submits it.')
+                prepared[0]['content'] += ' Use the matching form tool when the user asks for a form or creation requires missing details.'
+                if form:
+                    if form['state'] == 'submitting':
+                        prepared[0]['content'] += ' Calendar creation is awaiting confirmation. The user can retry from the card.'
+                    else:
+                        prepared[0]['content'] += ' Use the open form fields as context and call its form tool to make requested edits.'
+            else:
+                form_names = {}
             catalog = {tool['function']['name']: (group, tool)
                        for group, (group_tools, _) in groups.items()
                        for tool in group_tools
@@ -127,6 +158,20 @@ def message(messages: list):
                 return {'loaded': selected}
 
             def dispatch(name, arguments):
+                nonlocal form
+                if name in form_names:
+                    kind = form_names[name]
+                    try:
+                        fields = FORM_FIELDS[kind].model_validate_json(arguments).model_dump(mode='json', exclude_unset=True)
+                        expected = (form['id'], form['revision']) if form else None
+                        form = chat_forms.show(conversation, latest['id'], expected, kind, fields)
+                    except ValueError as error:
+                        return {'error': str(error)}
+                    form_sink(form['id'])
+                    return {'form_id': form['id'], 'status': 'shown'}
+                if form and name == {'calendar_event': 'create_calendar_event', 'routine_habit': 'save_routine_habit',
+                                     'task': 'create_tasks', 'goal': 'create_goal'}[form['kind']]:
+                    return {'error': 'Update the draft with its form tool. The user submits it from the card.'}
                 if name in wake_tools.DEFINITIONS:
                     return wake_tools.execute(name, arguments, latest.get('id'))
                 if name in work_tools.DEFINITIONS:

@@ -115,7 +115,16 @@ nonisolated struct APIClient {
         ///
         /// Throws `APIError.requestFailed(statusCode: 404, ...)` if the
         /// conversation no longer exists.
+        static func updateForm(conversationID: Int, input: ChatFormInput, discard: Bool) async throws -> ChatForm {
+            let action = discard ? "discard" : "submit"
+            return try await APIClient.request(.post, "/conversations/\(conversationID)/forms/\(action)", body: input)
+        }
+
         static func streamMessage(conversation: Conversation, content: String) -> AsyncThrowingStream<StreamEvent, Error> {
+            streamMessage(conversation: conversation, content: content, formDraft: nil)
+        }
+
+        static func streamMessage(conversation: Conversation, content: String, formDraft: ChatFormInput?) -> AsyncThrowingStream<StreamEvent, Error> {
             AsyncThrowingStream { continuation in
                 let task = Task {
                     do {
@@ -130,7 +139,8 @@ nonisolated struct APIClient {
                         let encoder = JSONEncoder()
                         encoder.keyEncodingStrategy = .convertToSnakeCase
                         do {
-                            req.httpBody = try encoder.encode(Message(conversation: conversation, content: content))
+                            req.httpBody = try encoder.encode(Message(conversation: conversation, content: content,
+                                                                     supportsForms: true, formDraft: formDraft))
                         } catch {
                             throw APIError.encodingFailed(underlyingError: error)
                         }
@@ -147,6 +157,9 @@ nonisolated struct APIClient {
                             throw APIError.requestFailed(statusCode: -1, message: nil)
                         }
                         guard (200...299).contains(httpResponse.statusCode) else {
+                            if httpResponse.statusCode == 409 {
+                                throw APIError.agentResponseFailed("The event draft changed. Review the latest version and resend your message.")
+                            }
                             throw APIError.requestFailed(statusCode: httpResponse.statusCode, message: nil)
                         }
 
@@ -157,7 +170,7 @@ nonisolated struct APIClient {
                             continuation.yield(event)
                         }
                         guard receivedDone else {
-                            throw APIError.agentResponseFailed("The reply was interrupted. Any completed routine changes were kept. Please try again.")
+                            throw APIError.agentResponseFailed("The reply was interrupted. Saved changes were kept. Please try again.")
                         }
                         continuation.finish()
                     } catch {
