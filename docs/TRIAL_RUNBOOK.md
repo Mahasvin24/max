@@ -80,3 +80,24 @@ systemctl enable --now max-telegram
 Send the bot a test message from your private chat. Telegram is the default reminder channel. The Mac app receives reminders when Telegram is offline or app delivery is selected. The Mac app
 remains available for chat, routines, plans, and Trends. Telegram can be the
 phone interface without installing the Max iPhone app.
+
+## Update the existing Droplet
+
+Commit the backend changes on your Mac, then run:
+
+```bash
+./deploy/update-droplet.sh root@max.mahasvin.dev
+```
+
+This uploads the committed backend from `HEAD` and restarts Max's running
+services. It preserves the server database, environment file, virtual
+environment, and service definitions. Pass a commit or tag as the second
+argument to deploy that version. Apply systemd unit changes separately.
+The script overlays files, so remove obsolete server files separately when a
+release deletes or renames a backend module. A code rollback does not reverse
+database migrations.
+
+The current installation in `/opt/max` was uploaded as an archive. It has no
+Git checkout. This command uses the Mac's SSH access and works without giving
+the server GitHub credentials. GitHub can still be the source of truth for
+committed versions.
