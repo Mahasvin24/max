@@ -28,7 +28,7 @@ class Search(WorkInput):
 
 
 class ReviewSettings(WorkInput):
-    channel: Literal['app', 'whatsapp'] | None = None
+    channel: Literal['app', 'telegram'] | None = None
     morning: str | None = Field(default=None, pattern=r'^(?:[01]\d|2[0-3]):[0-5]\d$')
     weekly_day: int | None = Field(default=None, ge=0, le=6)
     weekly_time: str | None = Field(default=None, pattern=r'^(?:[01]\d|2[0-3]):[0-5]\d$')
@@ -74,7 +74,7 @@ def execute(name, arguments):
         if name == 'set_review_schedule':
             settings = values.model_dump(exclude_unset=True)
             if 'channel' in settings and settings['channel'] is None:
-                raise ValueError('Choose app or whatsapp')
+                raise ValueError('Choose app or telegram')
             return delivery.save_settings(settings)
         return memory.search_transcript(values.query, recent=values.recent)
     except (ValueError, work.WorkNotFound) as error:

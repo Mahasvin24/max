@@ -10,13 +10,14 @@ def initialize():
                 id INTEGER PRIMARY KEY CHECK(id=1), channel TEXT NOT NULL,
                 morning TEXT, weekly_day INTEGER, weekly_time TEXT);
             INSERT OR IGNORE INTO delivery_settings(id,channel,weekly_day,weekly_time)
-                VALUES(1,'whatsapp',0,'17:00');
+                VALUES(1,'telegram',0,'17:00');
+            UPDATE delivery_settings SET channel='telegram' WHERE channel='whatsapp';
             CREATE TABLE IF NOT EXISTS outreach (
                 key TEXT PRIMARY KEY, kind TEXT NOT NULL, reference TEXT,
                 ready_at TEXT NOT NULL, expires_at TEXT NOT NULL, text TEXT NOT NULL,
                 state TEXT NOT NULL DEFAULT 'pending', channel TEXT, message_id INTEGER,
                 attempted_at TEXT);
-            CREATE TABLE IF NOT EXISTS channel_status (
+            CREATE TABLE IF NOT EXISTS telegram_status (
                 id INTEGER PRIMARY KEY CHECK(id=1), state TEXT NOT NULL, updated_at TEXT NOT NULL);
         """)
 
@@ -36,13 +37,13 @@ def save_settings(values):
 
 
 def channel_status(conn):
-    row = conn.execute('SELECT * FROM channel_status WHERE id=1').fetchone()
+    row = conn.execute('SELECT * FROM telegram_status WHERE id=1').fetchone()
     return dict(row) if row else {'state': 'unconfigured', 'updated_at': None}
 
 
 def set_channel_status(state):
     with _connection() as conn:
-        conn.execute('INSERT OR REPLACE INTO channel_status VALUES(1,?,?)',
+        conn.execute('INSERT OR REPLACE INTO telegram_status VALUES(1,?,?)',
                      (state, routines.stamp(routines.now_utc())))
 
 

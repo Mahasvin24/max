@@ -1,14 +1,15 @@
 [Unit]
-Description=Max WhatsApp bridge
+Description=Max Telegram bridge
 After=network-online.target max-web.service
 
 [Service]
 User=max
 Group=max
-WorkingDirectory=/opt/max/whatsapp
+WorkingDirectory=/opt/max/backend
 EnvironmentFile=/etc/max.env
-ExecStart=/usr/bin/node /opt/max/whatsapp/bridge.mjs
+ExecStart=/opt/max/backend/.venv/bin/python /opt/max/backend/telegram_bridge.py
 Restart=on-failure
+RestartSec=5
 UMask=0077
 
 [Install]

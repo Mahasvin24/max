@@ -2,27 +2,26 @@
 
 ## Prepare the Droplet
 
-Use one Linux Droplet with DNS for Max, Python 3.11 or newer, Node 22, SQLite, and Caddy. Install the code in `/opt/max`, create an unprivileged `max` system user, and give that user write access to `/var/lib/max`. Keep the application source and systemd units root-owned. Keep ports 80 and 443 available for Caddy and restrict SSH to your administrative access.
+Use one Linux Droplet with DNS for Max, Python 3.11 or newer, SQLite, and Caddy. Install the code in `/opt/max`, create an unprivileged `max` system user, and give that user write access to `/var/lib/max`. Keep the application source and systemd units root-owned. Keep ports 80 and 443 available for Caddy and restrict SSH to your administrative access.
 
-Create `/opt/max/backend/.venv` and install `backend/requirements.txt` plus Gunicorn. Run `npm ci --prefix /opt/max/whatsapp` as the deployment user. Install the three units in `/etc/systemd/system`. Copy `deploy/max.env.example` to the root-owned `/etc/max.env` with mode 0600. Generate distinct random API and bridge tokens and enter them there with the model credentials. Keep the Flask listener on loopback. Set the actual domain in Caddy and reload it.
+Create `/opt/max/backend/.venv` and install `backend/requirements.txt` plus Gunicorn. Install the three units in `/etc/systemd/system`. Copy `deploy/max.env.example` to the root-owned `/etc/max.env` with mode 0600. Generate distinct random API and bridge tokens and enter them there with the model credentials. Keep the Flask listener on loopback. Set the actual domain in Caddy and reload it.
 
 Configure a Google OAuth web client with the exact HTTPS callback from the env file. Enable Calendar API and allow the account that owns the personal calendar. In Max’s Connection view save the server URL and API token, then choose **Connect Google Calendar** and grant consent. Reconnect from the same screen if Google revokes the grant.
 
-Set `MAX_WHATSAPP_USER` to your own WhatsApp user as `<country-code-and-number>@s.whatsapp.net`. The account you pair to the sidecar is Max’s separate number. For first pairing, keep the systemd bridge stopped and run it interactively as `max` with the same environment. One way to do that without exporting secrets to your shell is `sudo systemd-run --pty --wait --collect -p User=max -p WorkingDirectory=/opt/max/whatsapp -p EnvironmentFile=/etc/max.env /usr/bin/node bridge.mjs`. Scan the terminal QR from Max’s account, then stop the interactive process and start `max-whatsapp`. If logged out, stop the bridge, move its private state directory aside, and repeat pairing.
 
 ## Rehearse and cut over
 
 1. Stop the old scheduler before exporting the final database. Use the SQLite backup API or `sqlite3 OLD_DB ".backup '/secure/path/max-backup.sqlite3'"`. Keep a copy independent of the Droplet. Backups contain personal data and may include the Google refresh token.
 2. Test the new backend with a disposable copy of the old database. Start just the Flask app with `MAX_DATABASE` pointed at the copy. Check `PRAGMA integrity_check`, existing chats, goals/tasks, and routines. Keep the rehearsal scheduler and bridge off.
 3. With the new services stopped, install the final copy at `MAX_DATABASE` and give `max` ownership. Start the web service and check `/health` and authenticated `/trial/status`. Start one worker and then the bridge. Enable the three units after verification. Change the Mac and iPhone Connection settings to the Droplet.
-4. In Xcode open the shared `MaxPhone` scheme, select your Personal Team and a unique bundle identifier if required, and build to the phone. Reinstall when free signing expires. Open Calendar and grant Always Location for attendance. WhatsApp handles background conversational delivery.
+4. In Xcode open the shared `MaxPhone` scheme, select your Personal Team and a unique bundle identifier if required, and build to the phone. Reinstall when free signing expires. Open Calendar and grant Always Location for attendance. Telegram handles background conversational delivery.
 
-For rollback, stop the three new units before restarting the old worker. Export the current database before restoring anything. Preserve new trial data for reconciliation if reverting to the pre-cutover snapshot. Restore into a stopped service and verify integrity before restarting. Before bringing a restored worker online, expire obsolete queued outreach. Treat restored in-flight sends as uncertain and verify any recently submitted messages in WhatsApp before retrying.
+For rollback, stop the three new units before restarting the old worker. Export the current database before restoring anything. Preserve new trial data for reconciliation if reverting to the pre-cutover snapshot. Restore into a stopped service and verify integrity before restarting. Before bringing a restored worker online, expire obsolete queued outreach. Treat restored in-flight sends as uncertain and verify any recently submitted messages in Telegram before retrying.
 
 ## Verify the live trial
 
-- Check `/trial/status` for Calendar sync age, WhatsApp heartbeat, uncertain sends, and model token totals. Inspect the units with `systemctl status` and `journalctl -u max-web -u max-worker -u max-whatsapp`.
-- Confirm a plan in one app, then open the other app and inspect the same plan and schedule. With the Mac off, receive a scheduled WhatsApp message and reply with an outcome. Verify it in Progress and ask about it in a separate chat.
+- Check `/trial/status` for Calendar sync age, Telegram heartbeat, uncertain sends, and model token totals. Inspect the units with `systemctl status` and `journalctl -u max-web -u max-worker -u max-telegram`.
+- Confirm a plan in one app, then open the other app and inspect the same plan and schedule. With the Mac off, receive a scheduled Telegram message and reply with an outcome. Verify it in Progress and ask about it in a separate chat.
 - Use a timed calendar event with a resolvable address for the attendance test. Open the iPhone app beforehand so it can register the venue. Visit while it is backgrounded, try an offline arrival and later upload, and verify that a missed signal stays unknown. Verify that a manual correction wins.
 - Exercise an expired Google grant, bridge disconnect, and model outage before relying on the trial. Review recovery and recorded token usage after the test.
 
@@ -52,3 +51,32 @@ Trends uses `GET /trends?days=7|30|90`, with optional `habit_id` and `goal_id`
 filters. Each chart bucket contains the records behind its count. Future
 attendance and planned-time charts can use newly preserved event snapshots and
 replaced work blocks. Existing historical gaps cannot be reconstructed reliably.
+
+## Use Telegram on your phone
+
+Create a bot with Telegram’s [BotFather](https://t.me/BotFather) using `/newbot`.
+Set `MAX_TELEGRAM_BOT_TOKEN` in the Droplet’s `/etc/max.env`. Leave the bot token
+in that file and keep the existing `MAX_BRIDGE_TOKEN`. The Telegram bridge uses
+outbound polling and uses Max’s private loopback API.
+
+On the Droplet, get your private chat ID:
+
+```bash
+systemd-run --pty --wait --collect -p User=max -p EnvironmentFile=/etc/max.env \
+  /opt/max/backend/.venv/bin/python /opt/max/backend/telegram_bridge.py --pair
+```
+
+Open your bot in Telegram and send the exact `/start` command printed in the
+terminal. Copy the printed `MAX_TELEGRAM_CHAT_ID=...` into `/etc/max.env`.
+Install and start the service:
+
+```bash
+install -m 644 /opt/max/deploy/max-telegram.service /etc/systemd/system/
+systemctl daemon-reload
+systemctl restart max-web max-worker
+systemctl enable --now max-telegram
+```
+
+Send the bot a test message from your private chat. Telegram is the default reminder channel. The Mac app receives reminders when Telegram is offline or app delivery is selected. The Mac app
+remains available for chat, routines, plans, and Trends. Telegram can be the
+phone interface without installing the Max iPhone app.

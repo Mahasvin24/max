@@ -62,9 +62,9 @@ class TrialTests(TestCase):
         self.assertEqual(self.client.get('/work/tasks').json['total'], 2)
         self.assertEqual(self.client.get('/work/goals').json['total'], 1)
 
-    def test_whatsapp_exact_agreement_dedup_and_channel_separation(self):
+    def test_telegram_exact_agreement_dedup_and_channel_separation(self):
         proposal = self.client.post('/plans', json={'title': 'Read', 'tasks': [{'title': 'Chapter 2'}]}).json
-        url = '/internal/whatsapp/inbound'
+        url = '/internal/telegram/inbound'
         with patch.object(llm, 'client') as provider:
             provider.with_options.return_value.messages.create.side_effect = [reply(), text_stream('Please confirm the shown version.')]
             self.client.post(url, json={'id': 'ambiguous', 'text': 'Sure'}, headers=self.bridge)
@@ -84,8 +84,8 @@ class TrialTests(TestCase):
         self.assertEqual(self.client.get('/work/tasks').json['total'], 1)
         self.assertEqual(self.client.get('/conversations').json['count'], 0)
         with _connection() as conn:
-            thread = conn.execute('SELECT conversation_id FROM whatsapp_thread').fetchone()[0]
-            self.assertEqual(conn.execute('SELECT count(*) FROM whatsapp_inbox').fetchone()[0], 4)
+            thread = conn.execute('SELECT conversation_id FROM telegram_thread').fetchone()[0]
+            self.assertEqual(conn.execute('SELECT count(*) FROM telegram_inbox').fetchone()[0], 4)
         self.assertEqual(self.client.get(f'/messages?conversation_id={thread}').status_code, 404)
 
     def test_google_sync_paginates_and_recovers_after_expired_token(self):
@@ -119,7 +119,7 @@ class TrialTests(TestCase):
         timed = {'id': 'free', 'transparency': 'transparent', 'start': {'dateTime': NOW.isoformat()},
                  'end': {'dateTime': (NOW + timedelta(minutes=10)).isoformat()}}
         calendar.write_sync([timed], 'b', full=False)
-        url = '/internal/whatsapp/claim'
+        url = '/internal/telegram/claim'
         self.assertIsNone(self.client.post(url, headers=self.bridge).json['item'])
         later = NOW + timedelta(minutes=11)
         with patch.object(routines, 'now_utc', return_value=later):
@@ -128,7 +128,7 @@ class TrialTests(TestCase):
             item = self.client.post(url, headers=self.bridge).json['item']
             self.assertIn('Submit', item['text'])
             self.assertIsNone(self.client.post(url, headers=self.bridge).json['item'])
-            result = self.client.put('/internal/whatsapp/result/' + item['id'], json={'state': 'submitted'}, headers=self.bridge)
+            result = self.client.put('/internal/telegram/result/' + item['id'], json={'state': 'submitted'}, headers=self.bridge)
             self.assertEqual(result.status_code, 200)
         self.assertIsNone(self.client.post(url, headers=self.bridge).json['item'])
 
@@ -156,7 +156,7 @@ class TrialTests(TestCase):
         delivery.set_channel_status('connected')
         accountability.schedule(NOW)
         accountability.route(NOW)
-        url = '/internal/whatsapp/claim'
+        url = '/internal/telegram/claim'
         self.assertIsNotNone(self.client.post(url, headers=self.bridge).json['item'])
         restored = config.DATABASE.with_name('restore.db')
         with closing(sqlite3.connect(config.DATABASE)) as source, closing(sqlite3.connect(restored)) as destination:

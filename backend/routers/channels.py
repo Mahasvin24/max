@@ -1,4 +1,4 @@
-"""Private bridge between the WhatsApp session and Max's shared agent."""
+"""Private API for the Telegram bridge and Max’s shared agent."""
 import logging
 import os
 import secrets
@@ -20,21 +20,21 @@ log = logging.getLogger(__name__)
 def initialize():
     with _connection() as conn:
         conn.executescript("""
-            CREATE TABLE IF NOT EXISTS whatsapp_thread (
+            CREATE TABLE IF NOT EXISTS telegram_thread (
                 id INTEGER PRIMARY KEY CHECK(id=1), conversation_id INTEGER REFERENCES conversations(id) ON DELETE SET NULL);
-            INSERT OR IGNORE INTO whatsapp_thread(id) VALUES(1);
-            CREATE TABLE IF NOT EXISTS whatsapp_inbox (
+            INSERT OR IGNORE INTO telegram_thread(id) VALUES(1);
+            CREATE TABLE IF NOT EXISTS telegram_inbox (
                 id TEXT PRIMARY KEY, message_id INTEGER REFERENCES messages(id) ON DELETE SET NULL);
         """)
 
 
 def _message(conn, role, content):
     now = routines.stamp(routines.now_utc())
-    conversation = conn.execute('SELECT conversation_id FROM whatsapp_thread').fetchone()[0]
+    conversation = conn.execute('SELECT conversation_id FROM telegram_thread').fetchone()[0]
     if conversation is None:
         conversation = conn.execute('INSERT INTO conversations(title,created_at,updated_at) VALUES(?,?,?)',
-                                    ('WhatsApp', now, now)).lastrowid
-        conn.execute('UPDATE whatsapp_thread SET conversation_id=?', (conversation,))
+                                    ('Telegram', now, now)).lastrowid
+        conn.execute('UPDATE telegram_thread SET conversation_id=?', (conversation,))
     message = conn.execute('INSERT INTO messages(conversation_id,role,content,created_at) VALUES(?,?,?,?)',
                            (conversation, role, content, now)).lastrowid
     conn.execute('UPDATE conversations SET updated_at=? WHERE id=?', (now, conversation))
@@ -63,14 +63,14 @@ class Result(WorkInput):
     state: Literal['submitted', 'uncertain']
 
 
-@router.post('/internal/whatsapp/status')
+@router.post('/internal/telegram/status')
 @body(Status)
 def status(body):
     delivery.set_channel_status(body.state)
     return {'ok': True}
 
 
-@router.post('/internal/whatsapp/inbound')
+@router.post('/internal/telegram/inbound')
 @body(Inbound)
 def inbound(body):
     from agent import llm
@@ -79,34 +79,35 @@ def inbound(body):
 
     with _connection() as conn:
         conn.execute('BEGIN IMMEDIATE')
-        if conn.execute('SELECT 1 FROM whatsapp_inbox WHERE id=?', (body.id,)).fetchone():
+        if conn.execute('SELECT 1 FROM telegram_inbox WHERE id=?', (body.id,)).fetchone():
             return {'accepted': True}
         conversation, identifier = _message(conn, 'user', body.text)
-        conn.execute('INSERT INTO whatsapp_inbox VALUES(?,?)', (body.id, identifier))
+        conn.execute('INSERT INTO telegram_inbox VALUES(?,?)', (body.id, identifier))
     proactive.note_interaction()
     memory.record_episode(identifier)
     history = [m for m in messages.list_for_conversation(conversation) if m['id'] <= identifier]
     try:
         reply = ''.join(llm.message(history))
     except Exception:
-        log.exception('WhatsApp response failed')
+        log.exception('Telegram response failed')
         reply = 'Max could not finish the reply. Please try again in a moment.'
     now = routines.now_utc()
     with _connection() as conn:
         _, message_id = _message(conn, 'assistant', reply)
         conn.execute("""INSERT INTO outreach(key,kind,ready_at,expires_at,text,state,channel,message_id)
-            VALUES(?,'reply',?,?,?,'ready','whatsapp',?)""",
-            ('reply:' + body.id, routines.stamp(now), routines.stamp(now + timedelta(hours=24)), reply, message_id))
+            VALUES(?,'reply',?,?,?,'ready','telegram',?)""",
+            ('reply:telegram:' + body.id,
+             routines.stamp(now), routines.stamp(now + timedelta(hours=24)), reply, message_id))
     return {'accepted': True}
 
 
-@router.post('/internal/whatsapp/claim')
+@router.post('/internal/telegram/claim')
 def claim():
     now = routines.now_utc()
     stamp = routines.stamp(now)
     with _connection() as conn:
         conn.execute('BEGIN IMMEDIATE')
-        for row in conn.execute("""SELECT * FROM outreach WHERE channel='whatsapp' AND state='ready'
+        for row in conn.execute("""SELECT * FROM outreach WHERE channel='telegram' AND state='ready'
             AND expires_at>? ORDER BY (kind='reply') DESC,ready_at""", (stamp,)).fetchall():
             if row['kind'] != 'reply':
                 if not outreach_policy.relevant(conn, row, now):
@@ -120,12 +121,12 @@ def claim():
     return {'item': None}
 
 
-@router.put('/internal/whatsapp/result/<path:key>')
+@router.put('/internal/telegram/result/<path:key>')
 @body(Result)
 def result(key, body):
     with _connection() as conn:
         conn.execute('BEGIN IMMEDIATE')
-        row = conn.execute("SELECT * FROM outreach WHERE key=? AND state IN ('sending','uncertain')", (key,)).fetchone()
+        row = conn.execute("SELECT * FROM outreach WHERE key=? AND channel='telegram' AND state IN ('sending','uncertain')", (key,)).fetchone()
         if row:
             message_id = row['message_id']
             if body.state == 'submitted' and message_id is None:
@@ -138,7 +139,7 @@ def result(key, body):
 
 
 class Settings(WorkInput):
-    channel: Literal['app', 'whatsapp']
+    channel: Literal['app', 'telegram']
     morning: str | None = Field(default=None, pattern=r'^(?:[01]\d|2[0-3]):[0-5]\d$')
     weekly_day: int | None = Field(default=None, ge=0, le=6)
     weekly_time: str | None = Field(default=None, pattern=r'^(?:[01]\d|2[0-3]):[0-5]\d$')
@@ -161,7 +162,7 @@ def trial_status():
 
     with _connection() as conn:
         failures = conn.execute("SELECT count(*) FROM outreach WHERE state='uncertain'").fetchone()[0]
-        channel = delivery.channel_status(conn)
+        telegram = delivery.channel_status(conn)
     state = calendar.connection()
     return {'calendar': {'connected': bool(state['refresh_token']), 'synced_at': state['synced_at']},
-            'whatsapp': channel, 'uncertain_sends': failures, 'model_usage': model_usage.totals()}
+            'telegram': telegram, 'uncertain_sends': failures, 'model_usage': model_usage.totals()}

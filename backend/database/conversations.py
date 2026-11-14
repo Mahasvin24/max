@@ -35,13 +35,14 @@ def create(title: str) -> dict[str, Any]:
 def list_all() -> list[dict[str, Any]]:
     with _connection() as conn:
         cursor = conn.cursor()
-        has_whatsapp = conn.execute("SELECT 1 FROM sqlite_master WHERE name='whatsapp_thread'").fetchone()
-        private = 'WHERE id NOT IN (SELECT conversation_id FROM whatsapp_thread WHERE conversation_id IS NOT NULL)' if has_whatsapp else ''
+        tables = _external_thread_tables(conn)
+        private = ' AND '.join(f'id NOT IN (SELECT conversation_id FROM {table} WHERE conversation_id IS NOT NULL)'
+                               for table in tables)
         cursor.execute(
             f"""
             SELECT id, title, created_at, updated_at 
             FROM conversations 
-            {private}
+            {("WHERE " + private) if private else ""}
             ORDER BY updated_at DESC
             """
         )
@@ -103,6 +104,12 @@ def fetch_conversation_previews() -> dict[str, str]:
 
 
 
-def is_whatsapp(conversation_id):
+def _external_thread_tables(conn):
+    return [row[0] for row in conn.execute(
+        "SELECT name FROM sqlite_master WHERE name IN ('whatsapp_thread','telegram_thread')")]
+
+
+def is_external(conversation_id):
     with _connection() as conn:
-        return conn.execute('SELECT 1 FROM whatsapp_thread WHERE conversation_id=?', (conversation_id,)).fetchone() is not None
+        return any(conn.execute(f'SELECT 1 FROM {table} WHERE conversation_id=?', (conversation_id,)).fetchone()
+                   for table in _external_thread_tables(conn))

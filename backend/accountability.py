@@ -86,11 +86,14 @@ def route(now):
         conn.execute("UPDATE outreach SET state='expired' WHERE state IN ('pending','ready') AND expires_at<=?", (stamp,))
         conn.execute("UPDATE outreach SET state='uncertain' WHERE state='sending' AND julianday(attempted_at)<julianday(?)",
                      (routines.stamp(now - timedelta(minutes=5)),))
-        status = delivery.channel_status(conn)
-        ready = status['state'] == 'connected' and datetime.fromisoformat(status['updated_at']) > now - timedelta(seconds=90)
         primary = conn.execute('SELECT channel FROM delivery_settings WHERE id=1').fetchone()['channel']
-        if not ready or primary == 'app':
-            conn.execute("UPDATE outreach SET state='pending',attempted_at=NULL WHERE state='ready' AND kind!='reply'")
+        active = None
+        if primary == 'telegram':
+            status = delivery.channel_status(conn)
+            if status['state'] == 'connected' and datetime.fromisoformat(status['updated_at']) > now - timedelta(seconds=90):
+                active = primary
+        conn.execute("""UPDATE outreach SET state='pending',attempted_at=NULL
+            WHERE state='ready' AND kind!='reply' AND channel IS NOT ?""", (active,))
         followups(conn, now)
         last = conn.execute("SELECT 1 FROM outreach WHERE kind!='reply' AND attempted_at>? AND state IN ('ready','sending','submitted','uncertain')",
                             (routines.stamp(now - timedelta(minutes=20)),)).fetchone()
@@ -103,8 +106,8 @@ def route(now):
             if not outreach_policy.allowed(conn, row, now):
                 continue
             conn.execute('UPDATE outreach SET attempted_at=? WHERE key=?', (stamp, row['key']))
-            if primary == 'whatsapp' and ready:
-                conn.execute("UPDATE outreach SET state='ready',channel='whatsapp' WHERE key=?", (row['key'],))
+            if active:
+                conn.execute("UPDATE outreach SET state='ready',channel=? WHERE key=?", (active, row['key']))
             else:
                 delivery.publish_app(conn, row, now)
             break
