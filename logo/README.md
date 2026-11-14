@@ -97,6 +97,7 @@ changes. `DockIconLight` and `DockIconDark` are native masked exports from
 sh logo/render-dock-icons.sh
 ```
 
-These runtime images include the native outer mask because AppKit displays them
-directly. Keep the source icon background full-bleed. Finder and the icon shown
+These runtime images include the native outer mask and center the 820 px tile
+on a transparent 1024 px canvas to match the compiled macOS icon’s footprint.
+Keep the source icon background full-bleed. Finder and the icon shown
 while the app is not running still follow macOS's icon-style preference.
