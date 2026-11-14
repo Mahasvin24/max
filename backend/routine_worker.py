@@ -3,6 +3,7 @@ import asyncio
 import json
 import logging
 import uuid
+from datetime import timedelta
 from database import routines as db, night, proactive, memory
 import config
 
@@ -21,7 +22,8 @@ CHECKIN_TOOL = {'type':'function','function':{
 def run_once():
     from agent.llm import run_tools
     from agent.routine_tools import TOOLS, context, execute
-    from agent import plan_tools
+    from agent import plan_tools, wake_tools
+    from database import wakeups
     from agent.turns import lock
     if not lock.acquire(blocking=False):
         return False
@@ -47,15 +49,20 @@ def run_once():
         reasons['routine'] = candidate
         run_id = str(uuid.uuid4())
         decided = False
+        scheduled = False
         wind_down = candidate and candidate.get('kind') == 'wind_down'
         with db._connection() as c:
-            recent = [dict(r) for r in c.execute('''SELECT action,message,reason,created_at,delivery_state,
-                message_id,conversation_id FROM routine_decisions ORDER BY created_at DESC LIMIT 5''')]
-            chat = [dict(r) for r in c.execute('''SELECT m.id,m.role,substr(m.content,1,1000) AS content,m.created_at,
+            recent = [dict(r) for r in c.execute('''SELECT action,message,created_at,delivery_state
+                FROM routine_decisions ORDER BY created_at DESC LIMIT 3''')]
+            chat = [dict(r) for r in c.execute('''SELECT m.id,m.role,substr(m.content,1,400) AS content,m.created_at,
                 EXISTS(SELECT 1 FROM routine_decisions d WHERE d.message_id=m.id) AS proactive
-                FROM messages m ORDER BY m.id DESC LIMIT 10''')][::-1]
+                FROM messages m ORDER BY m.id DESC LIMIT 6''')][::-1]
 
         chat = memory.prepare_history(chat)
+        wake_context = reasons | {'commitments': [
+            {key: job[key] for key in ('id', 'purpose', 'due_at', 'expires_at')}
+            for job in reasons['commitments']
+        ]}
 
         def decide(action, message='', reason='', minutes=30, addressed_follow_up_ids=None):
             nonlocal decided
@@ -86,6 +93,7 @@ def run_once():
             return outcome
 
         def dispatch(name, arguments):
+            nonlocal scheduled
             try:
                 values = json.loads(arguments)
                 if name == 'decide_checkin':
@@ -94,16 +102,23 @@ def run_once():
                     return plan_tools.execute(name, arguments)
                 if name in ('get_routines','search_memory'):
                     return execute(name,arguments,config.MODEL)
-                return {'error':'Background turns may only read context and decide whether to check in'}
+                if name in ('list_wakeups', 'get_wakeup'):
+                    return wake_tools.execute(name, arguments, background=True)
+                if name == 'schedule_wakeup' and not scheduled and not decided:
+                    result = wake_tools.execute(name, arguments, background=True)
+                    scheduled = 'id' in result
+                    return result
+                return {'error':'A background turn can schedule at most one discretionary check before deciding'}
             except (ValueError, TypeError) as error:
                 return {'error':str(error)}
 
         try:
             tools = [t for t in TOOLS if t['function']['name'] in ('get_routines','search_memory')]
+            tools.extend(t for t in wake_tools.TOOLS if t['function']['name'] != 'cancel_wakeup')
             if proactive.routed_delivery():
                 tools.extend(t for t in plan_tools.TOOLS if t['function']['name'] == 'get_progress')
             tools.append(CHECKIN_TOOL)
-            run_tools([{'role':'system','content':context()},
+            run_tools([{'role':'system','content':wakeups.local_time(now) + ' ' + context()},
                        {'role':'user','content':
                         'Background wake. Call decide_checkin exactly once. Silence (wait) is often appropriate. '
                         'Include addressed_follow_up_ids only for promises actually addressed in the message. '
@@ -113,8 +128,11 @@ def run_once():
                         'Do not invent personal facts or treat proactive messages as user evidence. '
                         'Do not defer an unfinished obligation merely because a previous notification is pending. '
                         'Avoid repetitive generic check-ins. If the user recently answered, use that context. '
+                        'For unfinished work, you may list upcoming wakes and schedule at most one useful discretionary check before deciding. '
+                        'Reuse a suitable nearby check for the same purpose. Never schedule a new wake for the same obligation just to defer it; use wait instead. '
                         + ('This is a wind-down START cue, not an overdue task; allow a follow-up before bedtime. ' if wind_down else '')
-                        +json.dumps({'reasons':reasons,'recent_decisions':recent,'recent_chat':chat})}],
+                        +json.dumps({'reasons':wake_context,'recent_decisions':recent,'recent_chat':chat},
+                                    separators=(',', ':'))}],
                       tools,dispatch,stream_final=False)
         except Exception:
             log.exception('Routine agent failed; applying reminder fallback')
@@ -134,11 +152,11 @@ def run_once():
                 else:
                     text = 'Still on your routine: '+', '.join(r['name'] for r in candidate['occurrences'])+'.'
                 decide('notify',text[:300],'Agent unavailable; bounded routine fallback',20)
-            elif reasons['commitments']:
-                decide('notify',('Checking back: '+reasons['commitments'][0]['purpose'])[:300],
-                       'Agent unavailable; promised follow-up',30, [reasons['commitments'][0]['id']])
+            elif promised := next((job for job in reasons['commitments'] if job['mode'] == 'check'), None):
+                decide('notify',('Checking back: '+promised['purpose'])[:300],
+                       'Agent unavailable; promised follow-up',30, [promised['id']])
             else:
-                decide('wait',reason='No useful model decision; heartbeat stays quiet')
+                decide('wait',reason='No useful model decision; discretionary check stays quiet')
         return True
     finally:
         if claimed:
@@ -146,10 +164,9 @@ def run_once():
         lock.release()
 
 
-def run_scheduled(last_sync, last_consolidation):
+def run_scheduled(last_sync):
     import accountability
     import google_calendar
-    from agent import consolidation
 
     now = db.now_utc()
     if last_sync is None or (now - last_sync).total_seconds() >= 120:
@@ -160,25 +177,41 @@ def run_scheduled(last_sync, last_consolidation):
         last_sync = now
     accountability.schedule(now)
     accountability.route(now)
-    if last_consolidation is None or (now - last_consolidation).total_seconds() >= 3600:
+    return last_sync
+
+
+async def run_scheduler():
+    last_sync = None
+    while True:
         try:
-            consolidation.run(now)
+            last_sync = await asyncio.to_thread(run_scheduled, last_sync)
         except Exception:
-            log.exception('Memory consolidation failed')
-        last_consolidation = now
-    return last_sync, last_consolidation
+            log.exception('Scheduled outreach failed')
+        await asyncio.sleep(30)
 
 
 async def run():
-    last_sync = last_consolidation = None
+    async with asyncio.TaskGroup() as tasks:
+        tasks.create_task(run_scheduler())
+        await run_agent()
+
+
+async def run_agent():
+    from agent import consolidation
+
+    last_consolidation = None
     while True:
         try:
-            last_sync, last_consolidation = await asyncio.to_thread(run_scheduled, last_sync, last_consolidation)
             await asyncio.to_thread(run_once)
-        except asyncio.CancelledError:
-            raise
         except Exception:
             log.exception('Agent wake failed')
+        now = db.now_utc()
+        if last_consolidation is None or now - last_consolidation >= timedelta(hours=1):
+            try:
+                await asyncio.to_thread(consolidation.run, now)
+            except Exception:
+                log.exception('Memory consolidation failed')
+            last_consolidation = now
         await asyncio.sleep(30)
 
 

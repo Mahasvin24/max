@@ -129,7 +129,7 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(len(proactive.history()),1)
         self.now.return_value += timedelta(minutes=30)
         def inspect(messages,tools,dispatch,stream_final):
-            self.assertIn('"delivery_state": "pending"',messages[-1]['content'])
+            self.assertIn('"delivery_state":"pending"',messages[-1]['content'])
             dispatch('decide_checkin',json.dumps(dict(action='wait',reason='test')))
         with patch.object(llm,'run_tools',side_effect=inspect):
             self.assertTrue(run_once())

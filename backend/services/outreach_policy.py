@@ -7,6 +7,21 @@ from database import calendar, routines
 
 
 def allowed(conn, row, now):
+    if row['kind'] == 'reminder':
+        from database import wakeups
+        job = conn.execute('SELECT * FROM agent_commitments WHERE id=?', (row['reference'],)).fetchone()
+        timing = wakeups.reminder_timing(conn, job) if job else None
+        if timing is None or not timing[0] <= now < timing[1]:
+            return False
+        if job and job['event_id']:
+            cache = conn.execute('SELECT refresh_token,synced_at FROM calendar_connection').fetchone()
+            return not cache['refresh_token'] or bool(
+                cache['synced_at'] and datetime.fromisoformat(cache['synced_at']) >= now - timedelta(minutes=10))
+        return True
+    if row['kind'] == 'event':
+        from database import wakeups
+        if wakeups.replaces_event_notice(conn, row):
+            return False
     zone = ZoneInfo(routines.settings()['timezone'])
     clock = now.astimezone(zone).strftime('%H:%M')
     if not '07:30' <= clock < '23:00':
@@ -27,6 +42,9 @@ def allowed(conn, row, now):
 
 
 def relevant(conn, row, now=None):
+    if row['kind'] == 'reminder':
+        from database import wakeups
+        return wakeups.reminder_relevant(conn, row, now or routines.now_utc())
     if row['kind'] == 'task':
         task = conn.execute('SELECT status,due_date,due_at FROM work_tasks WHERE id=?', (row['reference'],)).fetchone()
         return task and task['status'] == 'open' and row['key'] == f"task:{row['reference']}:{task['due_at'] or task['due_date']}"

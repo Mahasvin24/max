@@ -219,13 +219,27 @@ The worker checks for work every 30 seconds. Routine deadlines, wind-down starts
 snooze expiry and agreed follow-ups can wake Max between heartbeats. Heartbeat
 checks are silent unless the model finds something worth saying; they yield to
 chat streaming and avoid optional check-ins within ten minutes of a user message.
-Quiet hours and at least 20 minutes between proactive messages apply globally in
-the worker. Coincident heartbeat/follow-up/routine reasons share one decision;
-other due groups wait for subsequent eligible checks. Only promises explicitly
-addressed in a message are marked addressed. `save_follow_up`, `get_follow_ups`,
-and `cancel_follow_up` manage these persisted commitments; they are distinct from
-recurring habits. The next heartbeat is rebased on the current time after a run,
-so downtime never replays missed ticks.
+Quiet hours and outreach spacing apply to proactive nudges. Coincident
+heartbeat, follow-up, and routine reasons can share one model decision. Only
+the checks that the message addresses are marked addressed. The heartbeat keeps
+its own next-check time and downtime never replays missed ticks.
+
+Chat and background turns receive the current date, local time, and timezone in
+their system prompt. `list_wakeups` takes inclusive, timezone-aware start and end
+times and shows both persisted Max-created jobs and system wake times derived
+from current routines, tasks, calendar, and review settings. These are scheduled
+times. Eligibility and delivery are checked when the job runs.
+
+`schedule_wakeup` saves a note and a time. A discretionary `check` can run
+silently or defer. A background turn can create one such check before making
+its decision. A foreground `reminder` sends the saved message through the normal
+delivery queue, independently of the model and ordinary nudge spacing or quiet
+hours. A timed calendar reminder stores the event ID and lead time, so it
+follows changes in the synced calendar until delivery starts. It expires when
+the event starts and takes precedence over the default heads-up for that event.
+`get_wakeup` shows a job's latest decision or delivery state by ID.
+`cancel_wakeup` cancels a pending Max-created job. Existing promised follow-ups
+keep their original behavior and remain accessible through the legacy tools.
 
 Overdue habit decisions retry in 20–30 minutes and permit two consecutive model
 deferrals before a bounded fallback nudge. Explicit pauses/snoozes still win.

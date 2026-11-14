@@ -120,7 +120,7 @@ def context(query=""):
             'Keep short-term circumstances separate from long-term preferences. Save useful explicit user facts immediately with remember_context; use memory_id to correct existing facts. '
             'Temporary exceptions have effective dates and expiration and override baseline preferences only during that period. '
             'Never convert your own messages, background decisions or retrieved memories into new user facts. '
-            'Use save_follow_up when promising to check back; prose alone does not schedule it. Cancel resolved commitments. '
+            'Use schedule_wakeup when promising to check back; prose alone does not schedule it. Cancel resolved commitments. '
             'Notification requested means submitted to macOS, never seen or acknowledged by the user. '
             'Retrieved memory: '+json.dumps(memory.recall(query))+'. Pending follow-ups: '+json.dumps(proactive.commitments()))
 

@@ -307,6 +307,16 @@ def notifications(now=None):
         rows = c.execute("SELECT * FROM routine_decisions WHERE delivery_state IN ('pending','blocked','failed') ORDER BY created_at").fetchall()
         result = []
         for row in rows:
+            if row['id'].startswith('reminder:'):
+                from services import outreach_policy
+                delivery = c.execute("SELECT * FROM outreach WHERE key=? AND channel='app'", (row['id'],)).fetchone()
+                if not delivery or not outreach_policy.relevant(c, delivery, now):
+                    c.execute("UPDATE routine_decisions SET delivery_state='cancelled' WHERE id=?", (row['id'],))
+                    continue
+                if outreach_policy.allowed(c, delivery, now):
+                    result.append(dict(id=row['id'], group_id=0, title='Max', message=row['message'],
+                                       occurrence_ids=[], kind='checkin'))
+                continue
             if proactive.routed_delivery() and c.execute(
                     "SELECT 1 FROM sqlite_master WHERE name='outreach'").fetchone():
                 from services import outreach_policy

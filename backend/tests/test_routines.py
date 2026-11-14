@@ -352,7 +352,9 @@ class RoutineTests(unittest.TestCase):
         db.act([self.occurrence],'done')
         self.clock_mock.return_value = NOW.replace(hour=22,minute=30)
         def model(messages, tools, dispatch, stream_final):
-            self.assertEqual({t['function']['name'] for t in tools},{'get_routines','search_memory','decide_checkin'})
+            self.assertEqual({t['function']['name'] for t in tools},
+                             {'get_routines', 'search_memory', 'decide_checkin',
+                              'list_wakeups', 'get_wakeup', 'schedule_wakeup'})
             self.assertIn('START cue',messages[-1]['content'])
             self.assertNotIn('error',dispatch('decide_checkin',json.dumps(dict(action='notify',message='Start nightly care; aim for bed before 11:00 PM.',reason='Wind-down start'))))
         with patch.object(llm,'run_tools',side_effect=model):

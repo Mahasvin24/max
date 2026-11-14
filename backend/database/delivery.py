@@ -62,7 +62,8 @@ def publish_app(conn, row, now):
         VALUES(?,0,'[]',?,'notify',?,?, 'scheduler',?,'pending','checkin')""",
         (row['key'], stamp, row['text'], row['kind'], stamp))
     proactive.publish_decision(conn, row['key'], now, route=False)
-    conn.execute("UPDATE outreach SET state='submitted',channel='app' WHERE key=?", (row['key'],))
+    conn.execute("""UPDATE outreach SET state='submitted',channel='app',
+        message_id=(SELECT message_id FROM routine_decisions WHERE id=?) WHERE key=?""", (row['key'], row['key']))
 
 
 def report_model_outage(now):

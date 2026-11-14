@@ -12,14 +12,10 @@ def _enqueue(conn, key, kind, reference, ready, expires, text):
         VALUES(?,?,?,?,?,?)''', (key, kind, reference, routines.stamp(ready), routines.stamp(expires), text))
 
 
-def schedule(now):
+def system_wakes(now, start, end):
     zone = ZoneInfo(routines.settings()['timezone'])
-    today = now.astimezone(zone).date()
     settings = delivery.settings()
-    items = calendar.items(routines.stamp(now - timedelta(days=1)), routines.stamp(now + timedelta(days=2)))
-    weekly = settings['weekly_time'] if today.weekday() == settings['weekly_day'] else None
-    review_time = datetime.combine(today, time.fromisoformat(weekly), zone) if weekly else None
-    report = progress.report(now) if review_time and review_time <= now < review_time + timedelta(hours=4) else None
+    items = calendar.items(routines.stamp(start - timedelta(hours=3)), routines.stamp(end + timedelta(minutes=30)))
     with _connection() as conn:
         for task in conn.execute("SELECT * FROM work_tasks WHERE status='open' AND (due_at IS NOT NULL OR due_date IS NOT NULL)"):
             if task['due_at']:
@@ -30,38 +26,56 @@ def schedule(now):
                 day = datetime.fromisoformat(task['due_date']).date()
                 ready = datetime.combine(day, time(9), zone)
                 expiry = datetime.combine(day + timedelta(days=1), time(), zone)
-            if ready <= now < expiry:
-                _enqueue(conn, f"task:{task['id']}:{task['due_at'] or task['due_date']}", 'task',
+            if start <= ready <= end and now < expiry:
+                yield (f"task:{task['id']}:{task['due_at'] or task['due_date']}", 'task',
                          str(task['id']), ready, expiry, f"How is “{task['title']}” going? It’s due soon.")
         for item in items:
             if item.get('all_day'):
                 continue
-            start, end = map(datetime.fromisoformat, (item['starts_at'], item['ends_at']))
+            begins, ends = map(datetime.fromisoformat, (item['starts_at'], item['ends_at']))
+            ready = begins - timedelta(minutes=15)
+            expires = ends if item['kind'] == 'block' else begins
             key = f"{item['kind']}:{item['id']}:{item['starts_at']}"
-            if start - timedelta(minutes=15) <= now < (end if item['kind'] == 'block' else start):
+            if start <= ready <= end and now < expires:
                 text = (f"Ready to start “{item['title']}”?" if item['kind'] == 'block'
                         else f"“{item['title']}” starts soon. Anything you need to prepare?")
-                _enqueue(conn, key, item['kind'], str(item['id']), start - timedelta(minutes=15),
-                         end if item['kind'] == 'block' else start, text)
-            if item['kind'] == 'event' and end <= now < end + timedelta(hours=3):
-                _enqueue(conn, key + ':after:' + item['ends_at'], 'event', str(item['id']), end, end + timedelta(hours=3),
+                yield (key, item['kind'], str(item['id']), ready, expires, text)
+            if item['kind'] == 'event' and start <= ends <= end and now < ends + timedelta(hours=3):
+                yield (key + ':after:' + item['ends_at'], 'event', str(item['id']), ends, ends + timedelta(hours=3),
                          f"How did “{item['title']}” go?")
-        review = 'Want to review your goals and choose what to focus on this week?'
-        if report:
-            below = [habit['name'] for habit in report['routines']
-                     if all(window['recorded'] >= 3 and window['baseline_comparison'] == 'below'
-                            for window in habit['windows'])]
-            if below:
-                review += ' We can also look at what’s getting in the way of ' + ', '.join(below[:3]) + '.'
+    day = start.astimezone(zone).date()
+    last_day = end.astimezone(zone).date()
+    while day <= last_day:
+        weekly = settings['weekly_time'] if day.weekday() == settings['weekly_day'] else None
         for kind, clock, text in (
             ('morning', settings['morning'], 'What would you like to plan for today?'),
-            ('weekly', weekly,
-             review),
+            ('weekly', weekly, 'Want to review your goals and choose what to focus on this week?'),
         ):
-            if clock:
-                ready = datetime.combine(today, time.fromisoformat(clock), zone)
-                if ready <= now < ready + timedelta(hours=4):
-                    _enqueue(conn, f'{kind}:{today}', kind, None, ready, ready + timedelta(hours=4), text)
+            if not clock:
+                continue
+            ready = datetime.combine(day, time.fromisoformat(clock), zone)
+            expires = ready + timedelta(hours=4)
+            if start <= ready <= end and now < expires:
+                yield (f'{kind}:{day}', kind, None, ready, expires, text)
+        day += timedelta(days=1)
+
+
+def schedule(now):
+    from database import wakeups
+
+    candidates = list(system_wakes(now, now - timedelta(days=2), now))
+    with _connection() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        wakeups.queue_reminders(conn, now)
+        for key, kind, reference, ready, expires, text in candidates:
+            if kind == 'weekly' and not conn.execute('SELECT 1 FROM outreach WHERE key=?', (key,)).fetchone():
+                report = progress.report(now)
+                below = [habit['name'] for habit in report['routines']
+                         if all(window['recorded'] >= 3 and window['baseline_comparison'] == 'below'
+                                for window in habit['windows'])]
+                if below:
+                    text += ' We can also look at what’s getting in the way of ' + ', '.join(below[:3]) + '.'
+            _enqueue(conn, key, kind, reference, ready, expires, text)
 
 
 def followups(conn, now):
@@ -97,9 +111,10 @@ def route(now):
         followups(conn, now)
         last = conn.execute("SELECT 1 FROM outreach WHERE kind!='reply' AND attempted_at>? AND state IN ('ready','sending','submitted','uncertain')",
                             (routines.stamp(now - timedelta(minutes=20)),)).fetchone()
-        if last:
-            return
-        for row in conn.execute("SELECT * FROM outreach WHERE state='pending' AND ready_at<=? ORDER BY ready_at", (stamp,)).fetchall():
+        for row in conn.execute("""SELECT * FROM outreach WHERE state='pending' AND ready_at<=?
+            ORDER BY (kind='reminder') DESC,ready_at,key""", (stamp,)).fetchall():
+            if last and row['kind'] != 'reminder':
+                break
             if not outreach_policy.relevant(conn, row, now):
                 conn.execute("UPDATE outreach SET state='cancelled' WHERE key=?", (row['key'],))
                 continue
@@ -110,4 +125,7 @@ def route(now):
                 conn.execute("UPDATE outreach SET state='ready',channel=? WHERE key=?", (active, row['key']))
             else:
                 delivery.publish_app(conn, row, now)
-            break
+            if row['kind'] == 'reminder':
+                last = True
+            else:
+                break

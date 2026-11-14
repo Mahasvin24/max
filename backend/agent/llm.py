@@ -45,7 +45,8 @@ def complete(messages, *, provider=None, max_tokens=MAX_OUTPUT_TOKENS, **kwargs)
 
 def message(messages: list):
     from .routine_tools import TOOLS, context, execute
-    from . import calendar_tools, plan_tools, work_tools
+    from . import calendar_tools, plan_tools, wake_tools, work_tools
+    from database import wakeups
     latest = next((m for m in reversed(messages) if m['role'] == 'user'), {})
 
     def stream():
@@ -57,11 +58,13 @@ def message(messages: list):
                 return
             reviews = {}
             calendar_reviews = []
-            prepared = [{'role': 'system', 'content': config.SYSTEM_PROMPT + '\n' + context(latest.get('content', '')) + work_tools.CONTEXT + plan_tools.CONTEXT}]
+            prepared = [{'role': 'system', 'content': config.SYSTEM_PROMPT + '\n' + wakeups.local_time() + ' ' + context(latest.get('content', '')) + work_tools.CONTEXT + plan_tools.CONTEXT + wake_tools.CONTEXT}]
             from database import memory
             history = memory.prepare_history(messages[-40:])
             prepared.extend({'role': m['role'], 'content': m['content']} for m in history)
             def dispatch(name, arguments):
+                if name in wake_tools.DEFINITIONS:
+                    return wake_tools.execute(name, arguments, latest.get('id'))
                 if name in work_tools.DEFINITIONS:
                     return work_tools.execute(name, arguments, source_message_id=latest.get('id'))
                 if name in calendar_tools.DEFINITIONS:
@@ -75,7 +78,7 @@ def message(messages: list):
                         reviews[result['id']] = result
                     return result
                 return execute(name, arguments, config.MODEL, source_message_id=latest.get('id'))
-            yield from run_tools(prepared, TOOLS + work_tools.TOOLS + plan_tools.TOOLS + calendar_tools.TOOLS, dispatch, stream_final=True)
+            yield from run_tools(prepared, TOOLS + work_tools.TOOLS + plan_tools.TOOLS + calendar_tools.TOOLS + wake_tools.TOOLS, dispatch, stream_final=True)
             for plan in reviews.values():
                 yield plan_tools.review_text(plan)
             for review in calendar_reviews:

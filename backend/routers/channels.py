@@ -108,7 +108,8 @@ def claim():
     with _connection() as conn:
         conn.execute('BEGIN IMMEDIATE')
         for row in conn.execute("""SELECT * FROM outreach WHERE channel='telegram' AND state='ready'
-            AND expires_at>? ORDER BY (kind='reply') DESC,ready_at""", (stamp,)).fetchall():
+            AND ready_at<=? AND expires_at>?
+            ORDER BY (kind='reply') DESC,(kind='reminder') DESC,ready_at""", (stamp, stamp)).fetchall():
             if row['kind'] != 'reply':
                 if not outreach_policy.relevant(conn, row, now):
                     conn.execute("UPDATE outreach SET state='cancelled' WHERE key=?", (row['key'],))
