@@ -133,7 +133,7 @@ def reconcile(now=None):
         night_routine.reconcile(c,now,cfg)
 
 
-def snapshot(now=None):
+def snapshot(now=None, *, include_memory=True, history_days=7):
     now = now or now_utc()
     reconcile(now)
     cfg = settings()
@@ -146,12 +146,12 @@ def snapshot(now=None):
             h['medication'] = bool(h['medication'])
             h['due_time'] = display_clock(h['due_time'])
         occurrences = [dict(r) for r in c.execute('SELECT * FROM routine_occurrences WHERE day>=? ORDER BY day DESC,due_at,id',
-                                                  ((day-timedelta(days=6)).isoformat(),))]
+                                                  ((day-timedelta(days=history_days - 1)).isoformat(),))]
         for occurrence in occurrences:
             if not occurrence['deadline_confirmed']:
                 occurrence['due_at'] = None
                 occurrence['next_check_at'] = None
-        memories = memory.active(c,stamp(now))
+        memories = memory.active(c,stamp(now)) if include_memory else []
         night_plan, night_session = night_routine.snapshot(c,now)
     return dict(groups=groups, habits=habits, occurrences=occurrences, memory=memories,
                 settings=cfg, today=day.isoformat(), now=stamp(now), night_plan=night_plan, night_session=night_session)

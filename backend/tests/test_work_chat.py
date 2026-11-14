@@ -48,7 +48,7 @@ class WorkChatTests(unittest.TestCase):
 
     def test_acceptance_create_inspect_complete_recall_and_restart(self):
         response,conversation,provider=self.chat('Save my goal Finish project and tasks Read chapter and Write outline.',[
-            reply('list_goals',{}), reply('create_goal',{'title':'Finish project'}),
+            reply('load_tools',{'names':['list_goals', 'create_goal', 'list_tasks', 'create_tasks']}), reply('list_goals',{}), reply('create_goal',{'title':'Finish project'}),
             reply('list_tasks',{}),reply('create_tasks',{'tasks':[{'title':'Read chapter','goal_id':1},{'title':'Write outline','goal_id':1}]}),
             reply(),text_stream('Saved your goal and two tasks.')])
         self.assertIn('event: done',response.text)
@@ -59,7 +59,7 @@ class WorkChatTests(unittest.TestCase):
         self.assertEqual(work.history(dict(entity_type='task',entity_id=tasks[0]['id']))['items'][0]['source_message_id'],source)
         self.client.post(f"/work/tasks/{tasks[0]['id']}/actions",json={'action':'complete'})
         response,other,provider=self.chat('How is my project going?',[
-            reply('list_goals',{'query':'project'}),reply('list_tasks',{'goal_id':1,'status':'all'}),reply(),text_stream('One task is complete and one remains open.')])
+            reply('load_tools',{'names':['list_goals', 'list_tasks']}), reply('list_goals',{'query':'project'}),reply('list_tasks',{'goal_id':1,'status':'all'}),reply(),text_stream('One task is complete and one remains open.')])
         self.assertNotEqual(other['conversation_id'],conversation['conversation_id'])
         self.assertIn('event: done',response.text)
         call=provider.with_options.return_value.messages.create.call_args_list[-1]
@@ -85,13 +85,13 @@ class WorkChatTests(unittest.TestCase):
     def test_written_task_survives_final_stream_failure_without_replay(self):
         with self.assertLogs('routers.chat',level='ERROR'):
             response,_,provider=self.chat('Save a task to read chapter 3.',[
-                reply('list_tasks',{}),reply('create_tasks',{'tasks':[{'title':'Read chapter 3'}]}),reply(),RuntimeError('stream down')])
+                reply('load_tools',{'names':['list_tasks', 'create_tasks']}), reply('list_tasks',{}),reply('create_tasks',{'tasks':[{'title':'Read chapter 3'}]}),reply(),RuntimeError('stream down')])
         self.assertIn('event: error',response.text)
         self.assertNotIn('event: done',response.text)
         self.assertEqual(work.list_records('task')['total'],1)
         task=work.list_records('task')['items'][0]
         self.assertEqual(work.history(dict(entity_type='task',entity_id=task['id']))['total'],1)
-        self.assertEqual(provider.with_options.return_value.messages.create.call_count,4)
+        self.assertEqual(provider.with_options.return_value.messages.create.call_count,5)
 
     def test_shared_api_tool_rules_partial_updates_and_atomic_batches(self):
         chat=conversations.create('Source')

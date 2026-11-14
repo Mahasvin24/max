@@ -70,7 +70,7 @@ def message_agent(body: Message):
     proactive.note_interaction()
 
     # agent response
-    messages = [row for row in db.messages.list_for_conversation(conv_id) if row["id"] <= user_message["id"]]
+    messages = db.messages.list_for_conversation(conv_id, before=user_message['id'], limit=12)
 
     def stream(messages):
         yield sse_format(

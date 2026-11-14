@@ -41,6 +41,10 @@ class SearchMemory(BaseModel):
     include_episodes: bool = False
 
 
+class RoutineLookup(BaseModel):
+    history_days: int = Field(default=1, ge=1, le=7)
+
+
 class CancelFollowUp(BaseModel):
     commitment_id: int
 
@@ -72,7 +76,7 @@ DEFINITIONS = {
     'save_follow_up': (FollowUpInput, 'Persist an explicitly agreed check-back with a purpose, timezone-aware due time and expiry. Not a routine habit. Ask when timing is unclear. Inspect existing follow-ups before editing.'),
     'get_follow_ups': (None, 'Read pending promised check-backs and their IDs.'),
     'cancel_follow_up': (CancelFollowUp, 'Cancel a promised check-back when resolved or withdrawn.'),
-    'get_routines': (None, 'Read groups, habits, today and seven-day history, settings and active memory. Always inspect before changing routines.'),
+    'get_routines': (RoutineLookup, 'Read groups, habits, today’s occurrences and settings. Set history_days only when an older day matters. Use search_memory for personal context.'),
     'save_routine_group': (SaveGroup, 'Create or rename a general grouping such as Morning or Night. Groups have no time window or deadline.'),
     'save_routine_habit': (SaveHabit, 'Create or edit a recurring habit. Edits must supply habit_id from get_routines. Use named weekdays (monday through sunday), not numbers. Ask about an unclear completion target before calling this tool. Never infer due_time from the group label. Flag medication habits.'),
     'save_routine_settings': (SettingsInput, 'Update routine timezone, quiet-hours end, and daily cutoff. Read current settings with get_routines first and preserve fields the user did not ask to change.'),
@@ -90,8 +94,7 @@ TOOLS = [{'type':'function','function':{'name':name,'description':description,
          for name,(schema,description) in DEFINITIONS.items()]
 
 
-def context(query=""):
-    state = db.snapshot()
+def instructions():
     return ('You share persistent routine context across all chats. Use tools for routine changes; never claim a change without tool success. '
             'Treat routines as recurring daily rituals grouped by part of day, not one-off reminders. '
             'Manage routine setup, edits, removal, context, and reminder settings through these chat tools; do not send the user to manual forms. '
@@ -115,14 +118,27 @@ def context(query=""):
             'Use the current local date/time to interpret today. Do not infer task completion. '
             'Remember only useful user-provided context, never guesses or unrelated sensitive details. '
             'If the user recovers, clear the sickness pause. '
-            f"Current time: {state['now']}; timezone: {state['settings']['timezone']}; end of today: {db.midnight()}. "
-            'Night plan: '+json.dumps(state['night_plan'])+'. '
             'Keep short-term circumstances separate from long-term preferences. Save useful explicit user facts immediately with remember_context; use memory_id to correct existing facts. '
             'Temporary exceptions have effective dates and expiration and override baseline preferences only during that period. '
             'Never convert your own messages, background decisions or retrieved memories into new user facts. '
-            'Use schedule_wakeup when promising to check back; prose alone does not schedule it. Cancel resolved commitments. '
+            'Use schedule_wakeup for new reminders and promised check-backs; prose alone does not schedule them. Cancel resolved commitments. '
             'Notification requested means submitted to macOS, never seen or acknowledged by the user. '
-            'Retrieved memory: '+json.dumps(memory.recall(query))+'. Pending follow-ups: '+json.dumps(proactive.commitments()))
+            'Use search_memory for existing facts and list_wakeups to inspect upcoming jobs.')
+
+
+def context():
+    with db._connection() as conn:
+        night_plan = night.plan(conn)
+        pauses = [row['fact'][:160] for row in memory.active(conn, db.stamp(db.now_utc()))
+                  if row['pause_ordinary']][:2]
+    if night_plan:
+        for field in ('start_time', 'bedtime_target'):
+            night_plan[field] = display_clock(night_plan[field])
+    return ('Background scheduling context. Do not infer completion. ' +
+            f'End of today: {db.midnight()}. '
+            'Night plan: '+json.dumps(night_plan, separators=(',', ':'))+'. '
+            'Active routine pauses: '+json.dumps(pauses, separators=(',', ':'))+'. '
+            'Use search_memory for relevant user context and list_wakeups for future checks.')
 
 
 def execute(name, arguments, model='agent', allowed_occurrences=None, night_day=None, source_message_id=None):
@@ -132,7 +148,7 @@ def execute(name, arguments, model='agent', allowed_occurrences=None, night_day=
         schema = DEFINITIONS[name][0]
         values = schema.model_validate_json(arguments).model_dump() if schema else {}
         if name=='search_memory':
-            return memory.recall(**values)
+            return memory.for_agent(**values)
         if name=='get_follow_ups':
             return proactive.commitments()
         if name=='save_follow_up':
@@ -140,7 +156,8 @@ def execute(name, arguments, model='agent', allowed_occurrences=None, night_day=
         if name=='cancel_follow_up':
             return proactive.cancel_commitment(**values)
         if name=='get_routines':
-            state = db.snapshot()
+            state = db.snapshot(include_memory=False, **values)
+            state.pop('memory', None)
             # Keep both reads and writes unambiguous for conversational edits.
             for habit in state['habits']:
                 habit['weekdays'] = [WEEKDAYS[day] for day in habit['weekdays']]

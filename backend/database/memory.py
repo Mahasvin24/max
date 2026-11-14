@@ -135,10 +135,36 @@ def recall(query='', include_episodes=False, now=None):
 
 def prepare_history(messages):
     """Keep the visible transcript intact, but don't feed retracted evidence back to the agent."""
+    ids = [m['id'] for m in messages if m.get('id') is not None]
+    if not ids:
+        return messages
     with _connection() as c:
-        suppressed = {r['message_id'] for r in c.execute('SELECT message_id FROM memory_suppressed_sources')}
+        placeholders = ','.join('?' for _ in ids)
+        suppressed = {r['message_id'] for r in c.execute(
+            f'SELECT message_id FROM memory_suppressed_sources WHERE message_id IN ({placeholders})', ids)}
     return [dict(m,content='[Earlier user evidence was corrected or forgotten. Use current memory and new statements.]')
             if m.get('id') in suppressed else m for m in messages]
+
+
+def for_agent(query='', include_episodes=False):
+    """Compact relevant recall. Storage and inspection retain full records."""
+    raw = recall(query, include_episodes)
+    terms = {word for word in re.findall(r'\w+', query.lower()) if len(word) > 2}
+    def relevance(row):
+        words = re.findall(r'\w+', (row['fact'] + ' ' + (row['topic'] or '')).lower())
+        return len(terms.intersection(words))
+
+    facts = raw['memory']
+    if terms:
+        facts = sorted((row for row in facts if relevance(row)), key=relevance, reverse=True)
+    episodes = [row for row in raw['episodes']
+                if terms.intersection(re.findall(r'\w+', row['content'].lower()))]
+    return {
+        'memory': [{key: row[key] for key in ('id', 'kind', 'fact', 'expires_at', 'pause_ordinary')
+                    if row[key]} for row in facts[:6]],
+        'episodes': [{'message_id': row['message_id'], 'day': row['day'], 'content': row['content'][:350]}
+                     for row in episodes[:3]],
+    }
 
 
 def search_transcript(query, *, recent=False):

@@ -133,11 +133,12 @@ class WakeTests(TestCase):
         self.assertEqual([item['kind'] for item in items], ['check', 'check', 'heartbeat'])
         self.assertEqual(items[0]['id'], first['id'])
 
-    def test_foreground_can_schedule_a_reminder_and_gets_local_time(self):
+    def test_foreground_can_load_schedule_tool_and_gets_local_time(self):
         due = NOW + timedelta(minutes=25)
         with patch.object(llm, 'client') as provider:
             create = provider.with_options.return_value.messages.create
             create.side_effect = [
+                reply('load_tools', {'names': ['list_wakeups', 'schedule_wakeup']}, 'loader'),
                 reply('schedule_wakeup', {'kind': 'reminder', 'note': 'Bring the book',
                                           'due_at': due.isoformat()}),
                 reply(), text_stream('I’ll remind you at 10:25 AM.'),

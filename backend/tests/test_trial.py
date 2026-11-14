@@ -73,7 +73,7 @@ class TrialTests(TestCase):
         self.assertEqual(self.client.get('/work/tasks').json['total'], 0)
         with patch.object(llm, 'client') as provider:
             provider.with_options.return_value.messages.create.side_effect = [
-                reply('show_plan', {'plan_id': proposal['id']}), reply(), text_stream('Here is the draft.')
+                reply('load_tools', {'names': ['show_plan']}), reply('show_plan', {'plan_id': proposal['id']}), reply(), text_stream('Here is the draft.')
             ]
             response = self.client.post(url, json={'id': 'review', 'text': 'Show me the draft'}, headers=self.bridge)
             self.assertEqual(response.status_code, 200)

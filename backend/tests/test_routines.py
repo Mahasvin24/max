@@ -405,6 +405,7 @@ class RoutineTests(unittest.TestCase):
     def test_complete_tool_json_then_real_final_chat_sse(self):
         provider = MagicMock()
         provider.with_options.return_value.messages.create.side_effect = [
+            self.tool_reply('load_tools','{"names":["remember_context"]}', call_id='load'),
             self.tool_reply('remember_context',json.dumps(dict(fact='Sick today',expires_at=db.midnight(),pause_ordinary=True))),
             self.tool_reply(), self.text_stream("I'll ease off ",'today.')]
         result, conversation = self.post_chat(provider)
@@ -416,12 +417,12 @@ class RoutineTests(unittest.TestCase):
         self.assertTrue(db.snapshot()['memory'][0]['pause_ordinary'])
         self.assertIn('Sick today',routine_tools.context())
         calls = provider.with_options.return_value.messages.create.call_args_list
-        self.assertEqual([call.kwargs['stream'] for call in calls],[False,False,True])
+        self.assertEqual([call.kwargs['stream'] for call in calls],[False,False,False,True])
         self.assertNotIn('tools', calls[-1].kwargs)
         for item in calls[-1].kwargs['messages']:
             if isinstance(item['content'], list):
                 self.assertTrue(all(block['type'] not in ('tool_use', 'tool_result') for block in item['content']))
-        self.assertEqual(calls[0].kwargs['tools'][0]['input_schema'], routine_tools.TOOLS[0]['function']['parameters'])
+        self.assertEqual(calls[1].kwargs['tools'][1]['input_schema'], routine_tools.DEFINITIONS['remember_context'][0].model_json_schema())
         self.assertTrue(all(m['role'] != 'system' for m in calls[0].kwargs['messages']))
 
     def test_provider_tool_json_failure_recovers_without_replaying_successful_actions(self):
@@ -430,17 +431,19 @@ class RoutineTests(unittest.TestCase):
         failure = AnthropicAPIError('Failed to parse tool call arguments as JSON',request=httpx.Request('POST','https://api.anthropic.com/v1/messages'),body={'code':'tool_use_failed'})
         provider = MagicMock()
         provider.with_options.return_value.messages.create.side_effect = [
+            self.tool_reply('load_tools','{"names":["remember_context"]}', call_id='load'),
             self.tool_reply('remember_context',json.dumps(dict(fact='Sick today',expires_at=db.midnight(),pause_ordinary=True))),
             failure, self.tool_reply(), self.text_stream('Saved your context.')]
         response, _ = self.post_chat(provider)
         self.assertIn('event: done',response.text)
         self.assertNotIn('event: error',response.text)
         self.assertEqual(len(db.snapshot()['memory']),1)
-        self.assertEqual(provider.with_options.return_value.messages.create.call_count,4)
+        self.assertEqual(provider.with_options.return_value.messages.create.call_count,5)
 
     def test_invalid_json_is_rejected_before_dispatch_then_repaired(self):
         provider = MagicMock()
         provider.with_options.return_value.messages.create.side_effect = [
+            self.tool_reply('load_tools','{"names":["save_routine_group"]}', call_id='load'),
             self.tool_reply('save_routine_group','{"name":"After lunch"'),
             self.tool_reply('save_routine_group','{"name":"After lunch"}'),
             self.tool_reply(), self.text_stream('Created After lunch.')]
@@ -465,6 +468,7 @@ class RoutineTests(unittest.TestCase):
     def test_failure_after_tools_does_not_report_success_or_lose_applied_change(self):
         provider = MagicMock()
         provider.with_options.return_value.messages.create.side_effect = [
+            self.tool_reply('load_tools','{"names":["save_routine_group"]}', call_id='load'),
             self.tool_reply('save_routine_group','{"name":"After lunch"}'),self.tool_reply(),RuntimeError('stream unavailable')]
         with self.assertLogs('routers.chat',level='ERROR'):
             response, _ = self.post_chat(provider,'Create an After lunch group')
@@ -480,7 +484,7 @@ class RoutineTests(unittest.TestCase):
             raise RuntimeError('Connection dropped while reading provider stream')
         stream.__iter__.side_effect = interrupted
         provider = MagicMock()
-        provider.with_options.return_value.messages.create.side_effect = [self.tool_reply(),stream]
+        provider.with_options.return_value.messages.create.side_effect = [stream]
         with self.assertLogs('routers.chat',level='ERROR'):
             response, _ = self.post_chat(provider,'Hello')
         self.assertIn('data: Partial reply',response.text)

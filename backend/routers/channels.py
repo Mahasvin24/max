@@ -85,7 +85,7 @@ def inbound(body):
         conn.execute('INSERT INTO telegram_inbox VALUES(?,?)', (body.id, identifier))
     proactive.note_interaction()
     memory.record_episode(identifier)
-    history = [m for m in messages.list_for_conversation(conversation) if m['id'] <= identifier]
+    history = messages.list_for_conversation(conversation, before=identifier, limit=12)
     try:
         reply = ''.join(llm.message(history))
     except Exception:

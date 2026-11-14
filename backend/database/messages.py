@@ -15,6 +15,7 @@ def _create_messages_table(conn):
             FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
         )   
     """)
+    conn.execute('CREATE INDEX IF NOT EXISTS messages_conversation_id ON messages(conversation_id,id)')
 
 """ CREATE """
 def create(conversation_id: int, role: str, content: str) -> dict[str, Any]:
@@ -43,12 +44,11 @@ def create(conversation_id: int, role: str, content: str) -> dict[str, Any]:
         }
 
 """ READ """
-def list_for_conversation(conversation_id: int) -> list[dict[str, Any]]:
+def list_for_conversation(conversation_id: int, *, before=None, limit=None) -> list[dict[str, Any]]:
     with _connection() as conn:
-        cursor = conn.cursor()
-        cursor.execute(
-            "SELECT conversation_id, id, role, content, created_at FROM messages WHERE conversation_id = ? ORDER BY id",
-            (conversation_id,)
-        )
-        messages = cursor.fetchall()
-        return [dict(row) for row in messages]
+        if limit is None:
+            rows = conn.execute("SELECT * FROM messages WHERE conversation_id=? ORDER BY id", (conversation_id,))
+            return [dict(row) for row in rows]
+        rows = conn.execute("""SELECT * FROM messages WHERE conversation_id=? AND id<=?
+            ORDER BY id DESC LIMIT ?""", (conversation_id, before, limit))
+        return [dict(row) for row in rows][::-1]
