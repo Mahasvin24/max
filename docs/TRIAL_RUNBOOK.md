@@ -6,14 +6,14 @@ Use one Linux Droplet with DNS for Max, Python 3.11 or newer, SQLite, and Caddy.
 
 Create `/opt/max/backend/.venv` and install `backend/requirements.txt` plus Gunicorn. Install the three units in `/etc/systemd/system`. Copy `deploy/max.env.example` to the root-owned `/etc/max.env` with mode 0600. Generate distinct random API and bridge tokens and enter them there with the model credentials. Keep the Flask listener on loopback. Set the actual domain in Caddy and reload it.
 
-Configure a Google OAuth web client with the exact HTTPS callback from the env file. Enable Calendar API and allow the account that owns the personal calendar. In Max’s Connection view save the server URL and API token, then choose **Connect Google Calendar** and grant consent. Reconnect from the same screen if Google revokes the grant.
+Configure a Google OAuth web client with the exact HTTPS callback from the env file. Enable Calendar API and allow the account that owns the personal calendar. In **Settings → Integrations**, save the server URL and API token, then choose **Connect Google Calendar** and grant consent. On Mac, open Settings with the gear beside your name. On iPhone, open it from **More**. Reconnect from the same screen if Google revokes the grant.
 
 
 ## Rehearse and cut over
 
 1. Stop the old scheduler before exporting the final database. Use the SQLite backup API or `sqlite3 OLD_DB ".backup '/secure/path/max-backup.sqlite3'"`. Keep a copy independent of the Droplet. Backups contain personal data and may include the Google refresh token.
 2. Test the new backend with a disposable copy of the old database. Start just the Flask app with `MAX_DATABASE` pointed at the copy. Check `PRAGMA integrity_check`, existing chats, goals/tasks, and routines. Keep the rehearsal scheduler and bridge off.
-3. With the new services stopped, install the final copy at `MAX_DATABASE` and give `max` ownership. Start the web service and check `/health` and authenticated `/trial/status`. Start one worker and then the bridge. Enable the three units after verification. Change the Mac and iPhone Connection settings to the Droplet.
+3. With the new services stopped, install the final copy at `MAX_DATABASE` and give `max` ownership. Start the web service and check `/health` and authenticated `/trial/status`. Start one worker and then the bridge. Enable the three units after verification. Set the Droplet’s server URL in **Settings → Integrations** on Mac and iPhone.
 4. In Xcode open the shared `MaxPhone` scheme, select your Personal Team and a unique bundle identifier if required, and build to the phone. Reinstall when free signing expires. Open Calendar and grant Always Location for attendance. Telegram handles background conversational delivery.
 
 For rollback, stop the three new units before restarting the old worker. Export the current database before restoring anything. Preserve new trial data for reconciliation if reverting to the pre-cutover snapshot. Restore into a stopped service and verify integrity before restarting. Before bringing a restored worker online, expire obsolete queued outreach. Treat restored in-flight sends as uncertain and verify any recently submitted messages in Telegram before retrying.
@@ -27,13 +27,13 @@ For rollback, stop the three new units before restarting the old worker. Export 
 
 ## Run a local rehearsal
 
-Set `MAX_DATABASE` to a new file in a temporary directory and use the backend virtual environment. With model credentials configured, run `cd backend && .venv/bin/flask --app wsgi run` and launch `max-app` from Xcode. Set the Mac’s server URL to `http://127.0.0.1:5000`. Start a separate `routine_worker.py` process with the same environment to exercise scheduled actions. Use a fixture calendar or an explicitly connected test calendar. An iPhone on the network needs a reachable HTTPS endpoint.
+Set `MAX_DATABASE` to a new file in a temporary directory and use the backend virtual environment. With model credentials configured, run `cd backend && .venv/bin/flask --app wsgi run` and launch `max-app` from Xcode. Max defaults to `http://127.0.0.1:5000`. Start a separate `routine_worker.py` process with the same environment to exercise scheduled actions. Use a fixture calendar or an explicitly connected test calendar. A physical iPhone needs a reachable HTTPS endpoint configured in **Settings → Integrations**.
 
 Set review times and delivery in chat, for example “Send check-ins in the app, start morning planning at 8 AM, and schedule the weekly review for Sunday at 5 PM.” Set a routine baseline by naming the habit and its agreed percentage. For plan agreement in chat, Max supplies the plan ID and exact revision in the confirmation phrase. The Plans view shows that revision before its Confirm action.
 
 ## Read Trends
 
-The Trends tab uses the server’s routine time zone. For a chosen habit, adherence
+Open **Settings → Trends** to see results in the server’s routine time zone. For a chosen habit, adherence
 is completed occurrences divided by completed occurrences plus explicit skips.
 A cutoff without a check-off, an older skip with unknown reason, and a pending
 occurrence appear as unknown. Archive closures and days without an occurrence
