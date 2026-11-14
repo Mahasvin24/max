@@ -19,29 +19,7 @@ struct TrendsScreen: View {
     @State private var requestID = UUID()
 
     var body: some View {
-        List {
-            Picker("Range", selection: $filters.days) {
-                ForEach([7, 30, 90], id: \.self) { days in
-                    Text("\(days) days").tag(days)
-                }
-            }
-            .pickerStyle(.segmented)
-
-            if let failure {
-                Section {
-                    Text(failure)
-                    Button("Retry") { Task { await load() } }
-                }
-            }
-            if loading { ProgressView("Loading trends") }
-            if let report {
-                if loadedFilters != filters {
-                    Text("Showing the last loaded data").foregroundStyle(.secondary)
-                }
-                routineSection(report)
-                taskSection(report)
-            }
-        }
+        canvas
         .task(id: filters) { await load() }
         .refreshable { await load() }
         .onChange(of: scenePhase) { _, phase in
@@ -49,8 +27,104 @@ struct TrendsScreen: View {
         }
     }
 
+    @ViewBuilder private var canvas: some View {
+        #if os(macOS)
+        WorkspaceCanvas { content }
+            .foregroundStyle(Color.textPrimary)
+        #else
+        List { content }
+        #endif
+    }
+
+    @ViewBuilder private var content: some View {
+        trendSection("Reporting period") {
+            Picker("Range", selection: $filters.days) {
+                ForEach([7, 30, 90], id: \.self) { days in
+                    Text("\(days) days").tag(days)
+                }
+            }
+            .pickerStyle(.segmented)
+            if let report, let loadedFilters {
+                Text("\(WorkDate.day(report.start)) – \(WorkDate.day(report.end)) · \(report.timezone)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if loadedFilters != filters {
+                    Text("Showing results for the previous filters")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        if let failure {
+            #if os(macOS)
+            WorkspaceNotice(message: failure) { Task { await load() } }
+            #else
+            Section {
+                Text(failure)
+                Button("Retry") { Task { await load() } }
+            }
+            #endif
+        }
+        if loading { ProgressView(report == nil ? "Loading trends" : "Refreshing trends") }
+        if let report {
+            #if os(macOS)
+            overview(report)
+            #endif
+            routineSection(report)
+            taskSection(report)
+        }
+    }
+
+    @ViewBuilder private func trendSection<Content: View>(
+        _ title: String, @ViewBuilder content: () -> Content
+    ) -> some View {
+        #if os(macOS)
+        WorkspaceSection(title: title, content: content)
+            .font(AppFont.sidebar)
+        #else
+        Section(title, content: content)
+        #endif
+    }
+
+    #if os(macOS)
+    private func overview(_ report: TrendsReport) -> some View {
+        WorkspaceSection(title: "At a glance") {
+            HStack(alignment: .top, spacing: AppSpacing.xl) {
+                VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                    Text(report.habit.map { "\($0.name) adherence" } ?? "Routine adherence")
+                        .font(AppFont.caption)
+                        .foregroundStyle(Color.textSecondary)
+                    if report.recorded > 0 {
+                        let rate = Double(report.completed) / Double(report.recorded)
+                        Text(rate.formatted(.percent.precision(.fractionLength(0...1))))
+                            .font(AppFont.workspaceTitle.monospacedDigit())
+                    } else {
+                        Text("No recorded outcomes").font(AppFont.workspaceSection)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                    Text(activityScope(report))
+                        .font(AppFont.caption)
+                        .foregroundStyle(Color.textSecondary)
+                    Text(report.weeks.reduce(0) { $0 + $1.completions }.formatted())
+                        .font(AppFont.workspaceSection.monospacedDigit())
+                    Text("Task completions")
+                        .font(AppFont.caption)
+                        .foregroundStyle(Color.textSecondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    private func activityScope(_ report: TrendsReport) -> String {
+        report.goals.first { $0.id == loadedFilters?.goalID }?.title ?? "All goals and standalone tasks"
+    }
+    #endif
+
     private func routineSection(_ report: TrendsReport) -> some View {
-        Section("Routine outcomes") {
+        trendSection("Routine outcomes") {
             if report.habits.isEmpty {
                 Text("Routine outcomes will appear after you set up a habit.")
             } else {
@@ -62,6 +136,7 @@ struct TrendsScreen: View {
                 }
                 if let habit = report.habit {
                     Text(habit.name).font(.headline)
+                    #if os(iOS)
                     if report.recorded > 0 {
                         let rate = Double(report.completed) / Double(report.recorded)
                         Text(rate.formatted(.percent.precision(.fractionLength(0...1))))
@@ -69,11 +144,14 @@ struct TrendsScreen: View {
                     } else {
                         Text("No recorded outcomes in this range").font(.headline)
                     }
+                    #endif
                     Text("\(report.completed) completed of \(report.recorded) recorded · \(report.unknown) unknown · \(report.untracked) untracked")
                         .font(.caption).foregroundStyle(.secondary)
                     if let baseline = habit.baseline {
                         Text("Agreed baseline \(baseline)%").font(.caption).foregroundStyle(.secondary)
                     }
+                    Text("Adherence is completed days divided by completed days plus explicit skips. Unknown and untracked days are excluded.")
+                        .font(.caption).foregroundStyle(.secondary)
                     let day = report.routineDays.first { $0.day == selectedDay } ?? report.routineDays.last
                     Chart(report.routineDays) { entry in
                         BarMark(x: .value("Day", entry.day), y: .value("Outcome", 1), width: .ratio(0.84))
@@ -95,7 +173,7 @@ struct TrendsScreen: View {
                                 Text(WorkDate.day(item.day)).tag(Optional(item.day))
                             }
                         }
-                        Text(day.outcome.label)
+                        Label(day.outcome.label, systemImage: outcomeSymbol(day.outcome))
                         if let time = day.record?.completedAt {
                             Text("Checked off \(WorkDate.instant(time))").font(.caption).foregroundStyle(.secondary)
                         } else if day.outcome == .cutoffElapsed, let time = day.record?.cutoffAt {
@@ -105,17 +183,16 @@ struct TrendsScreen: View {
                     HStack(spacing: 12) {
                         Label("Completed", systemImage: "square.fill").foregroundStyle(.teal)
                         Label("Skipped", systemImage: "square.fill").foregroundStyle(.orange)
+                        Label("Other outcomes", systemImage: "square").foregroundStyle(.secondary)
                     }
                     .font(.caption)
-                    Text("Adherence counts completed days and explicit skips.")
-                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
         }
     }
 
     private func taskSection(_ report: TrendsReport) -> some View {
-        Section("Task activity") {
+        trendSection("Task activity") {
             Picker("Goal", selection: $filters.goalID) {
                 Text("All goals and standalone tasks").tag(nil as Int?)
                 ForEach(report.goals) { goal in
@@ -124,8 +201,10 @@ struct TrendsScreen: View {
             }
             let completions = report.weeks.reduce(0) { $0 + $1.completions }
             let reopenings = report.weeks.reduce(0) { $0 + $1.reopenings }
-            Text("\(completions) completions · \(reopenings) reopenings")
-                .font(.headline.monospacedDigit())
+            LabeledContent("Completions", value: completions.formatted())
+                .monospacedDigit()
+            LabeledContent("Reopenings", value: reopenings.formatted())
+                .monospacedDigit()
             if completions + reopenings == 0 {
                 Text("No task activity recorded in this range.").foregroundStyle(.secondary)
             } else {
@@ -133,9 +212,13 @@ struct TrendsScreen: View {
                     BarMark(x: .value("Week", week.week), y: .value("Events", week.completions))
                         .foregroundStyle(by: .value("Action", "Completed"))
                         .position(by: .value("Action", "Completed"))
+                        .accessibilityLabel("Week of \(WorkDate.day(week.week))")
+                        .accessibilityValue("\(week.completions) completions")
                     BarMark(x: .value("Week", week.week), y: .value("Events", week.reopenings))
                         .foregroundStyle(by: .value("Action", "Reopened"))
                         .position(by: .value("Action", "Reopened"))
+                        .accessibilityLabel("Week of \(WorkDate.day(week.week))")
+                        .accessibilityValue("\(week.reopenings) reopenings")
                 }
                 .chartForegroundStyleScale(["Completed": Color.teal, "Reopened": Color.orange])
                 .chartXAxis {
@@ -156,6 +239,10 @@ struct TrendsScreen: View {
                             Text(WorkDate.day(item.week)).tag(Optional(item.week))
                         }
                     }
+                    LabeledContent("Completions", value: week.completions.formatted())
+                        .font(.caption)
+                    LabeledContent("Reopenings", value: week.reopenings.formatted())
+                        .font(.caption)
                     if week.records.isEmpty { Text("No activity this week.").foregroundStyle(.secondary) }
                     ForEach(week.records) { event in
                         VStack(alignment: .leading, spacing: 3) {
@@ -175,6 +262,17 @@ struct TrendsScreen: View {
         }
     }
 
+    private func outcomeSymbol(_ outcome: TrendsReport.Outcome) -> String {
+        switch outcome {
+        case .completed: "checkmark.circle"
+        case .skipped: "forward.circle"
+        case .cutoffElapsed: "clock"
+        case .untracked: "minus"
+        case .archived: "archivebox"
+        case .unknown, .legacySkip: "questionmark.circle"
+        }
+    }
+
     private func color(_ outcome: TrendsReport.Outcome) -> Color {
         switch outcome {
         case .completed: .teal
@@ -191,6 +289,7 @@ struct TrendsScreen: View {
         requestID = id
         loading = true
         failure = nil
+        defer { if id == requestID { loading = false } }
         do {
             let result = try await APIClient.Trends.report(days: requested.days,
                 habitID: requested.habitID, goalID: requested.goalID)
@@ -201,8 +300,7 @@ struct TrendsScreen: View {
             if !result.weeks.contains(where: { $0.week == selectedWeek }) { selectedWeek = nil }
         } catch {
             guard !Task.isCancelled, requested == filters, id == requestID else { return }
-            failure = error.localizedDescription
+            failure = "Couldn’t load trends. Check the Max server and retry."
         }
-        loading = false
     }
 }

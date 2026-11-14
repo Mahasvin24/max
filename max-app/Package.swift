@@ -11,7 +11,7 @@ let package = Package(
             path: "max-app",
             exclude: [
                 "App", "AppIcon.icon", "Assets.xcassets", "ContentView.swift",
-                "Features/Trial", "Features/Trends", "Features/Work/WorkScreen.swift", "Features/BreakTimer", "Features/Routine/RoutineScreen.swift", "Features/Routine/RoutineStore.swift", "Features/Sidebar", "Features/Chat/ChatScreen.swift",
+                "Features/Trial", "Features/Trends", "Features/Settings", "Features/Work/WorkScreen.swift", "Features/BreakTimer", "Features/Routine/RoutineScreen.swift", "Features/Routine/RoutineStore.swift", "Features/Sidebar", "Features/Chat/ChatScreen.swift",
                 "Features/Chat/Components", "Shared/DesignSystem"
             ],
             sources: ["Features/Work/WorkModels.swift", "Features/Work/WorkStore.swift", "Shared/WorkspaceNavigation.swift", "Features/Chat/ChatViewModel.swift", "Shared/APIClient.swift", "Shared/TrialConnection.swift",

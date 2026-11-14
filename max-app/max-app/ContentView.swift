@@ -20,7 +20,7 @@ struct ContentView: View {
                     destination: navigation.destination,
                     onRoutine: { navigation.show(.routine) },
                     onGoals: { navigation.show(.goals) },
-                    onTrial: { navigation.show($0) },
+                    onWorkspace: { navigation.show($0) },
                     onNewChat: newChat,
                     onSelect: selectConversation,
                     onDelete: { conversation in
@@ -42,10 +42,11 @@ struct ContentView: View {
                     RoutineScreen(onTalkToMax: { navigation.show(.chat) })
                 case .goals:
                     WorkScreen(store: workStore, onTalkToMax: { navigation.show(.chat) })
-                case .plans: TrialScreen(page: .plans).id(navigation.destination)
+                case .plans:
+                    TrialScreen(page: .plans, onTalkToMax: { navigation.show(.chat) })
+                        .id(navigation.destination)
                 case .calendar: TrialScreen(page: .calendar).id(navigation.destination)
-                case .trends: TrendsScreen().id(navigation.destination)
-                case .connection: TrialScreen(page: .connection).id(navigation.destination)
+                case .settings: SettingsScreen()
                 case .chat:
                     ChatScreen(viewModel: viewModel, text: $navigation.draft, focusRequest: navigation.focusRequest)
                 }
@@ -70,7 +71,9 @@ struct ContentView: View {
         }
         .onChange(of: server) {
             workStore = WorkStore()
+            let isShowingSettings = navigation.destination == .settings
             navigation.newChat(using: viewModel)
+            if isShowingSettings { navigation.show(.settings) }
             Task { await viewModel.fetchAllConversations() }
         }
         .onChange(of: RoutineStore.shared.requestedConversationID, initial: true) { _, id in
@@ -169,30 +172,29 @@ struct WorkspaceHeader: View {
                 Text("Max").font(AppFont.sidebar)
             }
             Spacer()
-            HStack(spacing: AppSpacing.xs) {
-                Text(destination.rawValue)
-                    .foregroundStyle(Color.textPrimary)
-                    .padding(.horizontal, AppSpacing.m)
-                    .padding(.vertical, AppSpacing.s)
-                    .background(Color.surfaceSelected, in: .rect(cornerRadius: AppRadius.control))
-                    .accessibilityAddTraits(.isSelected)
-                Button("Tools") {}.disabled(true).help("Tools — not available yet")
-                    .padding(.horizontal, AppSpacing.m)
+            if destination == .chat || destination == .routine {
+                workspaceIndicator
             }
-            .font(AppFont.segment)
-            .buttonStyle(.plain)
-            .foregroundStyle(Color.textSecondary)
-            .padding(AppSpacing.xs)
-            .background(Color.surfaceSecondary, in: .rect(cornerRadius: AppRadius.row))
-
-            Button("Settings", systemImage: "gearshape") {}
-                .labelStyle(.iconOnly)
-                .buttonStyle(.icon)
-                .disabled(true)
-                .help("Settings — not available yet")
         }
         .padding(.horizontal, AppSpacing.xl)
-        .frame(height: 60)
+        .frame(height: destination == .chat || destination == .routine ? 60 : 48)
     }
 
+    private var workspaceIndicator: some View {
+        HStack(spacing: AppSpacing.xs) {
+            Text(destination.rawValue)
+                .foregroundStyle(Color.textPrimary)
+                .padding(.horizontal, AppSpacing.m)
+                .padding(.vertical, AppSpacing.s)
+                .background(Color.surfaceSelected, in: .rect(cornerRadius: AppRadius.control))
+                .accessibilityAddTraits(.isSelected)
+            Button("Tools") {}.disabled(true).help("Tools — not available yet")
+                .padding(.horizontal, AppSpacing.m)
+        }
+        .font(AppFont.segment)
+        .buttonStyle(.plain)
+        .foregroundStyle(Color.textSecondary)
+        .padding(AppSpacing.xs)
+        .background(Color.surfaceSecondary, in: .rect(cornerRadius: AppRadius.row))
+    }
 }

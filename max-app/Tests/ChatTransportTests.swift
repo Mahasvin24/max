@@ -3,6 +3,12 @@ import Testing
 @testable import MaxChatState
 
 struct ChatTransportTests {
+    @Test func serverDefaultsToLocalAndPreservesCustomConnections() {
+        #expect(TrialConnection.resolvedServer(nil) == "http://127.0.0.1:5000")
+        #expect(TrialConnection.resolvedServer("https://riddlist.pythonanywhere.com/") == "http://127.0.0.1:5000")
+        #expect(TrialConnection.resolvedServer("https://max.example.com") == "https://max.example.com")
+    }
+
     @Test func serverErrorIsThrownInsteadOfRenderedAsAssistantText() throws {
         let message = "Max couldn't finish this reply. Any routine changes already completed were kept. Please try again."
         let data = try JSONSerialization.data(withJSONObject: ["message": message])

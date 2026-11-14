@@ -16,14 +16,15 @@ struct MaxPhoneApp: App {
                 Tab("Calendar", systemImage: "calendar") {
                     NavigationStack { TrialScreen(page: .calendar).navigationTitle("Calendar") }
                 }
-                Tab("Trends", systemImage: "chart.bar") {
-                    NavigationStack { TrendsScreen().navigationTitle("Trends") }
-                }
                 Tab("More", systemImage: "ellipsis.circle") {
                     NavigationStack {
                         List {
                             NavigationLink("Plans") { TrialScreen(page: .plans).navigationTitle("Plans") }
-                            NavigationLink("Connection") { TrialScreen(page: .connection).navigationTitle("Connection") }
+                            NavigationLink {
+                                SettingsScreen().navigationTitle("Settings")
+                            } label: {
+                                Label("Settings", systemImage: "gearshape")
+                            }
                             Button("Enable attendance") { attendance.requestPermission() }
                             Button("Enable reminder notifications") {
                                 Task {

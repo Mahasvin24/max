@@ -8,7 +8,7 @@ struct SidebarView: View {
     var destination: WorkspaceDestination = .chat
     var onRoutine: () -> Void = {}
     var onGoals: () -> Void = {}
-    var onTrial: (WorkspaceDestination) -> Void = { _ in }
+    var onWorkspace: (WorkspaceDestination) -> Void = { _ in }
     var onNewChat: () -> Void
     var onSelect: (Int) -> Void
     var onDelete: (Conversation) -> Void
@@ -54,10 +54,8 @@ struct SidebarView: View {
                             .focused($focusedID, equals: -3)
                             .accessibilityAddTraits(destination == .goals ? .isSelected : [])
                             .id(-3)
-                        trialRow(.plans, icon: "list.bullet.rectangle", id: -4)
-                        trialRow(.calendar, icon: "calendar", id: -5)
-                        trialRow(.trends, icon: "chart.bar", id: -6)
-                        trialRow(.connection, icon: "gearshape", id: -7)
+                        workspaceRow(.plans, icon: "list.bullet.rectangle", id: -4)
+                        workspaceRow(.calendar, icon: "calendar", id: -5)
 
                         Text("Recents")
                             .font(AppFont.sidebarSectionHeader)
@@ -116,6 +114,13 @@ struct SidebarView: View {
                     .accessibilityHidden(true)
                 Text(Constants.userNameString).font(AppFont.caption)
                 Spacer()
+                Button("Settings", systemImage: "gearshape") { onWorkspace(.settings) }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(IconButtonStyle(foreground: destination == .settings ? .textPrimary : .sidebarForeground))
+                    .background(destination == .settings ? Color.surfaceSelected : .clear,
+                                in: .rect(cornerRadius: AppRadius.control))
+                    .accessibilityAddTraits(destination == .settings ? .isSelected : [])
+                    .help("Settings")
             }
             .padding(AppSpacing.l)
         }
@@ -132,8 +137,8 @@ struct SidebarView: View {
         }
     }
 
-    private func trialRow(_ value: WorkspaceDestination, icon: String, id: Int) -> some View {
-        Button { onTrial(value) } label: { Label(value.rawValue, systemImage: icon) }
+    private func workspaceRow(_ value: WorkspaceDestination, icon: String, id: Int) -> some View {
+        Button { onWorkspace(value) } label: { Label(value.rawValue, systemImage: icon) }
             .buttonStyle(RowButtonStyle(isSelected: destination == value))
             .focused($focusedID, equals: id)
             .accessibilityAddTraits(destination == value ? .isSelected : [])
@@ -142,16 +147,14 @@ struct SidebarView: View {
 
     private func moveSelection(_ direction: MoveCommandDirection) {
         guard direction == .up || direction == .down else { return }
-        let ids = [Conversation.newId, -2, -3, -4, -5, -6, -7] + conversations.map(\.id)
+        let ids = [Conversation.newId, -2, -3, -4, -5] + conversations.map(\.id)
         let current = ids.firstIndex(of: focusedID ?? selection ?? Conversation.newId) ?? 0
         let index = min(max(current + (direction == .down ? 1 : -1), 0), ids.count - 1)
         focusedID = ids[index]
         if ids[index] == -2 { onRoutine() }
         else if ids[index] == -3 { onGoals() }
-        else if ids[index] == -4 { onTrial(.plans) }
-        else if ids[index] == -5 { onTrial(.calendar) }
-        else if ids[index] == -6 { onTrial(.trends) }
-        else if ids[index] == -7 { onTrial(.connection) }
+        else if ids[index] == -4 { onWorkspace(.plans) }
+        else if ids[index] == -5 { onWorkspace(.calendar) }
         else if ids[index] == Conversation.newId { onNewChat() }
         else { onSelect(ids[index]) }
     }

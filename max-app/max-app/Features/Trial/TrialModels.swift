@@ -111,7 +111,7 @@ nonisolated struct TrialHealth: Decodable {
         let connected: Bool
         let syncedAt: String?
     }
-    struct WhatsAppState: Decodable {
+    struct TelegramState: Decodable {
         let state: String
         let updatedAt: String?
     }
@@ -121,7 +121,7 @@ nonisolated struct TrialHealth: Decodable {
         let outputTokens: Int?
     }
     let calendar: CalendarState
-    let whatsapp: WhatsAppState
+    let telegram: TelegramState?
     let uncertainSends: Int
     let modelUsage: Usage
 }

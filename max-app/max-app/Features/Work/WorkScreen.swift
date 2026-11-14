@@ -11,17 +11,19 @@ struct WorkScreen: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.xl) {
-            HStack {
-                Text("Goals").font(AppFont.sidebarHeader)
-                Spacer()
+            HStack(alignment: .top, spacing: AppSpacing.m) {
+                WorkspaceTitle(title: "Goals", detail: "Review goals and follow through on tasks.")
                 Button("Talk to Max", action: onTalkToMax)
             }
-            HStack(alignment: .top, spacing: AppSpacing.xl) {
-                goalList.frame(width: AppSpacing.goalListWidth)
+            HStack(alignment: .top, spacing: AppSpacing.l) {
+                goalList
+                    .padding(AppSpacing.m)
+                    .frame(width: AppSpacing.goalListWidth)
+                    .background(Color.surfaceSecondary, in: .rect(cornerRadius: AppRadius.row))
                 taskList.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
         }
-        .padding(AppSpacing.xl)
+        .padding([.horizontal, .bottom], AppSpacing.xl)
         .foregroundStyle(Color.textPrimary)
         .background(Color.surface)
         .task(id: store.query) {
@@ -40,12 +42,16 @@ struct WorkScreen: View {
 
     private var goalList: some View {
         VStack(alignment: .leading, spacing: AppSpacing.m) {
+            Text("Goal scope")
+                .font(AppFont.workspaceSection)
+                .accessibilityAddTraits(.isHeader)
             Picker("Goal status", selection: $store.goalFilter) {
                 Text("Active goals").tag("active")
                 Text("Completed goals").tag("completed")
                 Text("Archived goals").tag("archived")
                 Text("All goals").tag("all")
             }
+            .labelsHidden()
             .font(AppFont.caption)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: AppSpacing.xs) {
@@ -91,65 +97,64 @@ struct WorkScreen: View {
     private var taskList: some View {
         VStack(alignment: .leading, spacing: AppSpacing.l) {
             VStack(alignment: .leading, spacing: AppSpacing.s) {
-                Text(store.selectedGoal?.title ?? (store.scope == .unassigned ? "Unassigned" : "All tasks"))
-                    .font(AppFont.sidebarHeader).textSelection(.enabled)
+                Text(store.selectedGoal?.title ?? (store.scope == .unassigned ? "Unassigned tasks" : "All tasks"))
+                    .font(AppFont.workspaceSection)
+                    .accessibilityAddTraits(.isHeader)
+                    .textSelection(.enabled)
                 if let goal = store.selectedGoal {
                     if !goal.description.isEmpty {
                         Text(goal.description).font(AppFont.sidebar).foregroundStyle(Color.textSecondary).lineLimit(4).help(goal.description).textSelection(.enabled)
                     }
-                    HStack(spacing: AppSpacing.m) {
-                        Text("\(goal.openTaskCount) open · \(goal.completedTaskCount) completed").monospacedDigit()
-                        if let target = goal.targetDate { Text("Target \(WorkDate.day(target))") }
-                        if goal.status != "active" { Text(goal.status.capitalized) }
-                    }.font(AppFont.caption).foregroundStyle(Color.textSecondary)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: AppSpacing.m) { goalMetadata(goal).fixedSize() }
+                        VStack(alignment: .leading, spacing: AppSpacing.xs) { goalMetadata(goal) }
+                    }
+                    .font(AppFont.caption)
+                    .foregroundStyle(Color.textSecondary)
                 }
             }
-            HStack(spacing: AppSpacing.s) {
+            VStack(alignment: .leading, spacing: AppSpacing.s) {
+                HStack(spacing: AppSpacing.s) {
+                    TextField("Search tasks", text: $store.search)
+                        .textFieldStyle(.roundedBorder)
+                        .font(AppFont.sidebar)
+                    Button("Refresh goals and tasks", systemImage: "arrow.clockwise") {
+                        Task { await store.refresh() }
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.icon)
+                    .help("Refresh goals and tasks")
+                    .disabled(store.isLoading || store.savingTaskID != nil)
+                }
                 Picker("Task status", selection: $store.taskFilter) {
                     Text("Open").tag("open")
                     Text("Completed").tag("done")
                     Text("Cancelled").tag("cancelled")
                     Text("All").tag("all")
                 }
+                .labelsHidden()
                 .pickerStyle(.segmented)
-                Spacer(minLength: 0)
-                Button { Task { await store.refresh() } } label: {
-                    Image(systemName: "arrow.clockwise")
-                }
-                .buttonStyle(.icon)
-                .help("Refresh goals and tasks")
-                .accessibilityLabel("Refresh goals and tasks")
-                .disabled(store.isLoading || store.savingTaskID != nil)
             }
-            TextField("Search tasks", text: $store.search)
-                .textFieldStyle(.roundedBorder)
-                .font(AppFont.sidebar)
             if let error = store.error {
-                HStack(alignment: .top, spacing: AppSpacing.s) {
-                    VStack(alignment: .leading, spacing: AppSpacing.xs) {
-                        Text(error).textSelection(.enabled)
-                        if let at = store.lastUpdated {
-                            Text("Last refreshed \(at.formatted(date: .omitted, time: .shortened)).")
-                        }
-                    }
-                    Spacer(minLength: AppSpacing.s)
-                    Button("Retry") { Task { await store.retry() } }
-                        .disabled(store.isLoading || store.savingTaskID != nil)
+                WorkspaceNotice(message: error) {
+                    Task { await store.retry() }
                 }
-                .font(AppFont.caption).foregroundStyle(Color.textSecondary)
-                .padding(AppSpacing.m)
-                .background(Color.surfaceSecondary, in: .rect(cornerRadius: AppRadius.control))
+                .disabled(store.isLoading || store.savingTaskID != nil)
+                if let at = store.lastUpdated {
+                    Text("Last refreshed \(at.formatted(date: .omitted, time: .shortened))")
+                        .font(AppFont.caption)
+                        .foregroundStyle(Color.textSecondary)
+                }
             }
             if !store.currentQueryLoaded && store.isLoading {
                 ProgressView("Loading tasks")
                     .font(AppFont.caption).padding(.vertical, AppSpacing.xl)
             } else if store.currentQueryLoaded && store.visibleTasks.isEmpty {
-                VStack(alignment: .leading, spacing: AppSpacing.s) {
-                    Text(emptyTitle).font(AppFont.sidebar)
-                    Text(store.search.isEmpty ? "Add or adjust a commitment in your conversation with Max." : "Try another search or change the task filter.")
+                WorkspaceSection(title: emptyTitle) {
+                    Text(store.search.isEmpty ? "Plan your next task with Max in chat." : "Try another search or change the task filter.")
                         .font(AppFont.caption).foregroundStyle(Color.textSecondary)
+                    if !store.search.isEmpty { Button("Clear search") { store.search = "" } }
                 }
-                .padding(.vertical, AppSpacing.xl)
             }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: AppSpacing.s) {
@@ -176,13 +181,19 @@ struct WorkScreen: View {
         }
     }
 
+    @ViewBuilder private func goalMetadata(_ goal: WorkGoal) -> some View {
+        Text("\(goal.openTaskCount) open · \(goal.completedTaskCount) completed").monospacedDigit()
+        if let target = goal.targetDate { Text("Target \(WorkDate.day(target))") }
+        if goal.status != "active" { Text(goal.status.capitalized) }
+    }
+
     private var emptyTitle: String {
-        if !store.search.isEmpty { return "No matching tasks." }
+        if !store.search.isEmpty { return "No matching tasks" }
         switch store.taskFilter {
-        case "done": return "No completed tasks yet."
-        case "cancelled": return "No cancelled tasks."
-        case "all": return "No tasks here yet."
-        default: return "No open tasks."
+        case "done": return "No completed tasks yet"
+        case "cancelled": return "No cancelled tasks"
+        case "all": return "No tasks here yet"
+        default: return "No open tasks"
         }
     }
 }
@@ -203,20 +214,23 @@ private struct WorkTaskRow: View {
                     .foregroundStyle(task.status == "done" ? Color.routineCompleted : Color.textSecondary)
                     .frame(width: AppSpacing.iconButtonSize, height: AppSpacing.iconButtonSize)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.icon)
             .disabled(actionsDisabled)
             .help(task.status == "open" ? "Mark completed" : "Reopen task")
             .accessibilityLabel("\(task.status == "open" ? "Complete" : "Reopen") \(task.title)")
             VStack(alignment: .leading, spacing: AppSpacing.xs) {
                 Text(task.title).font(AppFont.sidebar).textSelection(.enabled)
+                if let deadline = WorkDate.deadline(task) {
+                    Label(deadline, systemImage: "calendar")
+                        .font(AppFont.caption)
+                        .foregroundStyle(Color.textPrimary)
+                }
+                if let goalTitle {
+                    Text(goalTitle).font(AppFont.caption).foregroundStyle(Color.textSecondary).lineLimit(1)
+                }
                 if !task.notes.isEmpty {
                     Text(task.notes).font(AppFont.caption).foregroundStyle(Color.textSecondary).lineLimit(3).textSelection(.enabled)
                 }
-                HStack(spacing: AppSpacing.s) {
-                    if let goalTitle { Text(goalTitle).lineLimit(1) }
-                    if let deadline = WorkDate.deadline(task) { Text(deadline) }
-                    else { Text("No deadline") }
-                }.font(AppFont.caption).foregroundStyle(Color.textSecondary)
                 if task.status == "done" {
                     Text(task.completedOn.map { "Completed \(WorkDate.day($0))" } ?? task.completedAt.map { "Completed \(WorkDate.instant($0))" } ?? "Completed")
                         .font(AppFont.caption).foregroundStyle(Color.textSecondary)

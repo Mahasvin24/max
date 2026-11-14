@@ -1,5 +1,8 @@
 # max-app (macOS, SwiftUI)
 
+Read [DESIGN.md](DESIGN.md) before auditing, creating, or changing a Max screen.
+It defines the shared patterns and the evidence to collect during review.
+
 ## Prefer SwiftUI over AppKit
 
 When both can do the job, use the SwiftUI-native API. Reach for AppKit only when

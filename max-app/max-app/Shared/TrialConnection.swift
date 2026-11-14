@@ -2,8 +2,17 @@ import Foundation
 import Security
 
 nonisolated enum TrialConnection {
+    private static let localServer = "http://127.0.0.1:5000"
+
     static var baseURL: String {
-        UserDefaults.standard.string(forKey: "maxServerURL") ?? "https://riddlist.pythonanywhere.com"
+        resolvedServer(UserDefaults.standard.string(forKey: "maxServerURL"))
+    }
+
+    static func resolvedServer(_ savedServer: String?) -> String {
+        guard let savedServer, !savedServer.isEmpty else { return localServer }
+        let normalized = savedServer.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        if normalized == "https://riddlist.pythonanywhere.com" { return localServer }
+        return savedServer
     }
 
     private static func key(_ server: String) -> [String: Any] {

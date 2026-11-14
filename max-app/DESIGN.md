@@ -6,6 +6,44 @@ system typography, and continuous rounded corners keep the main window quiet.
 Max is primarily a personal tool for Mahasvin. Optimize for his daily workflow
 and keep controls and copy purposeful.
 
+## Designing a workspace
+
+Start with the question the screen answers and the next action someone can take.
+Plans puts review next to a draft. Calendar puts the current range beside week
+navigation. Goals puts search and filters directly above the tasks they affect.
+Settings keeps the profile gear as its entry point and puts service status next
+to the corresponding action.
+
+- Use the 26 pt `AppFont.workspaceTitle` for the workspace name and the 15 pt
+  `AppFont.workspaceSection` for meaningful groups. Use 14 pt body text and
+  12 pt metadata. Use one alignment for titles, sections, and controls.
+- For a single scrolling column, use `WorkspaceCanvas` and its 720 pt maximum
+  width. Use `WorkspaceSection` when related controls or rows benefit from a
+  shared neutral surface. A list and detail layout such as Goals can use the
+  full workspace width.
+- Use native buttons, menus, pickers, and secure inputs. Give icon controls a
+  visible hover or selection state and an accessible name that describes the
+  action. Keep keyboard focus visible. Use the neutral prominent style for
+  an action that commits a change, such as Confirm plan or Save connection.
+- Use sentence case and action verbs. Give empty states a next step, name the
+  scope of filtered results, and put errors beside the failed action. A retry
+  should be discoverable without dismissing an error. Keep and identify
+  last-good data during a refresh. Clear results when moving to a new scope
+  whose data has not loaded.
+- Keep chart summaries, units, date ranges, and denominators visible. Trends
+  gives daily and weekly details through keyboard-accessible pickers and labels
+  outcomes in text. Show a measured zero as zero and describe missing data in
+  words. Use semantic colors on data and text or symbols for the same meaning.
+- Preserve commitment boundaries in the UI. Confirm the revision shown on
+  screen. A conflict keeps the review open and requires fresh review before
+  confirmation. Calendar uses local time for timed entries and preserves the
+  date of all-day entries.
+
+Use [Apple’s accessibility guidance](https://developer.apple.com/design/human-interface-guidelines/accessibility),
+[chart guidance](https://developer.apple.com/design/human-interface-guidelines/charts),
+and [settings guidance](https://developer.apple.com/design/human-interface-guidelines/settings)
+for native control behavior and accessibility review.
+
 ## Ownership and components
 
 - `max_appApp` owns the break timer. Each `ContentView` owns its chat model,
@@ -73,8 +111,8 @@ Geometry and regeneration commands live in [`../logo/README.md`](../logo/README.
 - New chats center the personal greeting and orbital logo artwork in the space
   above the composer. The composer is the only starting action; there are no
   preset prompts or decorative capability labels in the input.
-- Chat and Tools sit beside Settings in the top-right workspace header. Tools
-  and Settings remain disabled until their features are implemented.
+- The gear beside the profile in the sidebar footer opens Settings, with
+  Integrations and Trends. Chat and Routine retain their workspace indicator.
 - Return sends; Shift-Return inserts a newline. Text remains editable during a
   response, but Send stays disabled until completion or failure.
 - The native composer input starts at two lines, grows to six, then scrolls.
@@ -102,6 +140,24 @@ long titles/drafts, Markdown, error/loading states, and increased contrast.
 from that renderer do not establish whether those controls work in a live window.
 Use native app inspection for text editing, keyboard focus, window chrome,
 divider resizing, and the popover switch.
+
+### UI review checklist
+
+- Capture the existing and updated SwiftUI views with synthetic data at
+  1024 × 670 and 900 × 640. Include a collapsed sidebar and verify long content
+  at the narrowest workspace width. Record the finding, user impact, and
+  expected result.
+- Verify the primary action and its loading, empty, error, and retry states.
+  Include stale data or rejected writes wherever the workflow supports them.
+- Use a native window for focus order, keyboard activation, menus, and
+  text editing. Check VoiceOver labels and reading order, Increase Contrast,
+  and Reduce Motion. Verify status and chart meaning without color.
+- Use an offscreen `NSHostingView` attached to an `NSWindow` to capture native
+  controls when screen access is unavailable. Allow layout to settle before
+  capture. Report offscreen appearance checks and interactive checks separately.
+- Build the Mac app, run the Swift package tests, and compile-check MaxPhone
+  when its shared sources changed. Use fixtures for credentials and external
+  service behavior, and record which behaviors still need live verification.
 
 ## Routine
 

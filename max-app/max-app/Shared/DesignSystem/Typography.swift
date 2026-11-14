@@ -11,6 +11,8 @@ enum AppFont {
     static let chatCaption = Font.system(size: 12, design: chatDesign)
     static let sidebar = Font.system(size: 14)
     static let sidebarHeader = Font.system(size: 22, weight: .semibold)
+    static let workspaceTitle = Font.system(size: 26, weight: .semibold)
+    static let workspaceSection = Font.system(size: 15, weight: .semibold)
     static let sidebarSectionHeader = Font.system(size: 12, weight: .medium)
     static let caption = Font.system(size: 12)
     static let toolbarIcon = Font.system(size: 16)
