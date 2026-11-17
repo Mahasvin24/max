@@ -397,7 +397,7 @@ class RoutineTests(unittest.TestCase):
         return stream
 
     def post_chat(self, provider, content='Please remember that I am sick today'):
-        conversation = conversations.create('Existing chat')
+        conversation = conversations.shared_listing()[0]
         with patch.object(llm,'client',provider):
             response = self.client.post('/messages',json={'conversation':conversation,'content':content}, buffered=True)
         return response, conversation

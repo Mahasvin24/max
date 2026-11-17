@@ -39,7 +39,7 @@ class WorkChatTests(unittest.TestCase):
         self.path.stop(); self.temp.cleanup()
 
     def chat(self,text,steps):
-        conversation=conversations.create('Work discussion')
+        conversation=conversations.shared_listing()[0]
         provider=MagicMock()
         provider.with_options.return_value.messages.create.side_effect=steps
         with patch.object(llm,'client',provider):
@@ -60,7 +60,7 @@ class WorkChatTests(unittest.TestCase):
         self.client.post(f"/work/tasks/{tasks[0]['id']}/actions",json={'action':'complete'})
         response,other,provider=self.chat('How is my project going?',[
             reply('load_tools',{'names':['list_goals', 'list_tasks']}), reply('list_goals',{'query':'project'}),reply('list_tasks',{'goal_id':1,'status':'all'}),reply(),text_stream('One task is complete and one remains open.')])
-        self.assertNotEqual(other['conversation_id'],conversation['conversation_id'])
+        self.assertEqual(other['conversation_id'],conversation['conversation_id'])
         self.assertIn('event: done',response.text)
         call=provider.with_options.return_value.messages.create.call_args_list[-1]
         transcript=json.dumps(call.kwargs['messages'])

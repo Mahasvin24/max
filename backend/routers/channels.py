@@ -28,17 +28,10 @@ def initialize():
         """)
 
 
-def _message(conn, role, content):
-    now = routines.stamp(routines.now_utc())
-    conversation = conn.execute('SELECT conversation_id FROM telegram_thread').fetchone()[0]
-    if conversation is None:
-        conversation = conn.execute('INSERT INTO conversations(title,created_at,updated_at) VALUES(?,?,?)',
-                                    ('Telegram', now, now)).lastrowid
-        conn.execute('UPDATE telegram_thread SET conversation_id=?', (conversation,))
-    message = conn.execute('INSERT INTO messages(conversation_id,role,content,created_at) VALUES(?,?,?,?)',
-                           (conversation, role, content, now)).lastrowid
-    conn.execute('UPDATE conversations SET updated_at=? WHERE id=?', (now, conversation))
-    return conversation, message
+def _message(conn, role, content, *, reply_to_id=None):
+    from database import conversations, messages
+
+    return messages.append(conn, conversations.ensure_shared(conn), role, content, source='telegram', reply_to_id=reply_to_id)
 
 
 @router.before_request
@@ -81,11 +74,12 @@ def inbound(body):
         conn.execute('BEGIN IMMEDIATE')
         if conn.execute('SELECT 1 FROM telegram_inbox WHERE id=?', (body.id,)).fetchone():
             return {'accepted': True}
-        conversation, identifier = _message(conn, 'user', body.text)
+        saved = _message(conn, 'user', body.text)
+        conversation, identifier = saved['conversation_id'], saved['id']
         conn.execute('INSERT INTO telegram_inbox VALUES(?,?)', (body.id, identifier))
     proactive.note_interaction()
     memory.record_episode(identifier)
-    history = messages.list_for_conversation(conversation, before=identifier, limit=12)
+    history = messages.history(conversation, identifier)
     try:
         reply = ''.join(llm.message(history))
     except Exception:
@@ -93,7 +87,7 @@ def inbound(body):
         reply = 'Max could not finish the reply. Please try again in a moment.'
     now = routines.now_utc()
     with _connection() as conn:
-        _, message_id = _message(conn, 'assistant', reply)
+        message_id = _message(conn, 'assistant', reply, reply_to_id=identifier)['id']
         conn.execute("""INSERT INTO outreach(key,kind,ready_at,expires_at,text,state,channel,message_id)
             VALUES(?,'reply',?,?,?,'ready','telegram',?)""",
             ('reply:telegram:' + body.id,
@@ -131,11 +125,13 @@ def result(key, body):
         if row:
             message_id = row['message_id']
             if body.state == 'submitted' and message_id is None:
-                _, message_id = _message(conn, 'assistant', row['text'])
+                message_id = _message(conn, 'assistant', row['text'])['id']
             conn.execute('UPDATE outreach SET state=?,message_id=? WHERE key=?', (body.state, message_id, key))
             if row['kind'] == 'routine':
-                conn.execute('UPDATE routine_decisions SET delivery_state=? WHERE id=?',
-                             ('requested' if body.state == 'submitted' else 'uncertain', row['reference']))
+                conn.execute("""UPDATE routine_decisions SET delivery_state=?,message_id=COALESCE(?,message_id),
+                             conversation_id=COALESCE((SELECT conversation_id FROM messages WHERE id=?),conversation_id)
+                             WHERE id=?""",
+                             ('requested' if body.state == 'submitted' else 'uncertain', message_id, message_id, row['reference']))
     return {'ok': True}
 
 

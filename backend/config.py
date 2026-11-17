@@ -14,11 +14,8 @@ DATABASE = Path(os.environ.get("MAX_DATABASE", BASE_DIR / "database" / "data.db"
 # Models
 MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-haiku-5-5")
 LAYA_DIR = BASE_DIR / "models" / "laya"
-CONVERSATION_ROUTER = os.environ.get("MAX_CONVERSATION_ROUTER", "anthropic").lower()
 
 
 # Prompts
 with open(PROMPTS_DIR / "system_prompt.md", "r") as f:
     SYSTEM_PROMPT = f.read()
-with open(PROMPTS_DIR / "title_gen_prompt.md", "r") as f:
-    TITLE_GEN_PROMPT = f.read()

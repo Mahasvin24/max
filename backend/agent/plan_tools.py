@@ -42,7 +42,7 @@ DEFINITIONS = {
     'get_progress': (WorkInput, 'Read milestone, task, and routine outcomes and 7/30-day adherence.'),
     'set_routine_baseline': (RoutineBaseline, 'Set a specific habit baseline percentage only after explicit user agreement.'),
     'set_review_schedule': (ReviewSettings, 'On user request, set reminder channel, optional morning clock, or weekly review time. Use local 24-hour clocks, Monday=0. Explicit null disables a review field.'),
-    'search_transcript': (Search, 'Search source-backed user messages. Set recent for the past 24 hours.'),
+    'search_transcript': (Search, 'Search source-backed user messages. Set recent for the past 48 hours.'),
 }
 TOOLS = [{'type': 'function', 'function': {'name': name, 'description': description,
                                           'parameters': schema.model_json_schema()}}

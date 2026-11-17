@@ -1,6 +1,6 @@
 from flask import Blueprint, Response
-from werkzeug.exceptions import NotFound
-from http_validation import body, query
+from werkzeug.exceptions import NotFound, UnprocessableEntity
+from http_validation import body
 import json
 import time
 import logging
@@ -8,38 +8,48 @@ from pydantic import ValidationError
 
 import agent
 import database as db
-from schemas import Conversation, Message, MessageResponse
+from schemas import Message, MessageResponse
 from chat_form_models import FormInput
 from database import chat_forms
 
 router = Blueprint("chat", __name__)
 log = logging.getLogger(__name__)
 
-""" List of all conversation ids """
 @router.get("/conversations")
 def fetch_conversation_history():
-    conversations = db.conversations.list_all()
-    return {
-        "conversations": conversations,
-        "count": len(conversations)
-    }
+    conversations = db.conversations.shared_listing()
+    return {"conversations": conversations, "count": len(conversations)}
 
-""" Delete a conversation """
-@router.delete("/conversations")
-def delete_conversation():
-    conversation_id = query("conversation_id")
-    if db.conversations.is_external(conversation_id):
-        raise NotFound()
-    db.conversations.delete(conversation_id)
-    return {"status": "ok"}
 
-""" Get sequences of messages for a conversation """
+def timeline(identifier=None):
+    if (conversation := db.conversations.resolve(identifier)) is None:
+        raise NotFound(description="Conversation not found.")
+    return conversation
+
+
+def optional_integer(name, minimum, maximum=None):
+    from flask import request
+
+    if name not in request.args:
+        return None
+    value = request.args.get(name, type=int)
+    if value is None or value < minimum or (maximum is not None and value > maximum):
+        raise UnprocessableEntity(description=f"Invalid {name}.")
+    return value
+
+
 @router.get("/messages")
-def get_messages_for_conversation():
-    conversation_id = query("conversation_id")
-    if db.conversations.is_external(conversation_id):
-        raise NotFound()
-    return db.messages.list_for_conversation(conversation_id, include_forms=True)
+def get_messages():
+
+    conversation = timeline(optional_integer("conversation_id", 1))
+    before = optional_integer("before_id", 1)
+    after = optional_integer("after_id", 0)
+    limit = optional_integer("limit", 1, 100)
+    if before is not None and after is not None:
+        raise UnprocessableEntity(description="Use one message cursor at a time.")
+    if limit is None and (before is not None or after is not None):
+        limit = 50
+    return db.messages.page(conversation, before=before, after=after, limit=limit)
 
 
 @router.post('/conversations/<int:conversation_id>/forms/submit')
@@ -49,8 +59,7 @@ def submit_form(conversation_id, body, discard=False):
     from agent.turns import lock
 
     with lock:
-        if db.conversations.is_external(conversation_id):
-            raise NotFound()
+        conversation_id = timeline(conversation_id)
         try:
             return chat_forms.discard(conversation_id, body) if discard else chat_forms.submit(conversation_id, body)
         except LookupError:
@@ -69,26 +78,7 @@ def submit_form(conversation_id, body, discard=False):
 @body(Message)
 def message_agent(body: Message):
     message = body
-    # Create new conversation conversation_id == -1
-    conv_id = message.conversation.conversation_id
-    is_new = conv_id == -1
-    if is_new and message.form_draft is not None:
-        return {'detail': 'Select the conversation containing the draft.'}, 422
-
-    # Route conversations
-    if is_new:
-        conv_id = agent.system_one.route_to_conversation(message.content)
-        is_new = conv_id == -1
-
-    # Create new ID for truly new conversations
-    if conv_id == -1:
-        convo = db.conversations.create(message.content)
-        message.conversation = Conversation(**convo)
-        conv_id = message.conversation.conversation_id
-
-    # Invalid conversation id case
-    if not db.conversations.exists(conv_id) or db.conversations.is_external(conv_id):
-        raise NotFound(description=f"Conversation {conv_id} not found.")
+    conv_id = timeline(message.conversation.conversation_id if message.conversation else None)
 
     # add user message to table
     try:
@@ -103,11 +93,9 @@ def message_agent(body: Message):
     proactive.note_interaction()
 
     # agent response
-    messages = db.messages.list_for_conversation(conv_id, before=user_message['id'], limit=12)
-
-    def stream(messages):
+    def stream():
         yield sse_format(
-            data=json.dumps({"conversation_id": conv_id}),
+            data=json.dumps({"conversation_id": conv_id, "message": user_message}),
             event="conversation",
         )
         
@@ -117,33 +105,22 @@ def message_agent(body: Message):
         # Headers have already been sent, so failures need a terminal SSE event.
         try:
             options = {'form_sink': forms.append} if message.supports_forms else {}
-            for piece in agent.llm.message(messages=messages, **options):
+            for piece in agent.llm.message(messages=db.messages.history(conv_id, user_message['id']), **options):
                 if piece:
                     pieces.append(piece)
                     yield sse_format(piece)
+            obj = db.messages.create(conv_id, "assistant", "".join(pieces),
+                                     form_id=forms[-1] if forms else None, reply_to_id=user_message['id'])
         except Exception:
             log.exception('Chat reply failed during agent response')
             yield sse_format(json.dumps({'message':
                 "Max couldn't finish this reply. Any changes already completed were kept. Please try again."}), event='error')
             return
 
-        # add agent message to table
-        content = "".join(pieces)
-        obj = db.messages.create(conv_id, "assistant", content, form_id=forms[-1] if forms else None)
-
-        # create title for new conversations
-        if is_new:
-            messages = db.messages.list_for_conversation(conv_id)
-            try:
-                title = agent.llm.create_title(messages=messages)
-                db.conversations.update_title(conv_id, title)
-            except Exception:
-                log.exception('Chat title generation failed; keeping existing title')
-
         # final return with metadata
         yield sse_format(data=MessageResponse(**obj).model_dump_json(exclude_none=True), event="done")
 
-    return Response(stream(messages), mimetype="text/event-stream",
+    return Response(stream(), mimetype="text/event-stream",
                     headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 """

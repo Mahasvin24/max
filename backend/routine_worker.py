@@ -54,9 +54,11 @@ def run_once():
         with db._connection() as c:
             recent = [dict(r) for r in c.execute('''SELECT action,message,created_at,delivery_state
                 FROM routine_decisions ORDER BY created_at DESC LIMIT 3''')]
-            chat = [dict(r) for r in c.execute('''SELECT m.id,m.role,substr(m.content,1,400) AS content,m.created_at,
+            chat = [dict(r) for r in c.execute('''SELECT m.id,m.role,substr(m.content,1,400) AS content,m.created_at,m.source,m.reply_to_id,
                 EXISTS(SELECT 1 FROM routine_decisions d WHERE d.message_id=m.id) AS proactive
-                FROM messages m ORDER BY m.id DESC LIMIT 6''')][::-1]
+                FROM messages m WHERE m.conversation_id=(SELECT conversation_id FROM shared_conversation)
+                AND julianday(m.created_at) BETWEEN julianday(?) AND julianday(?) ORDER BY m.id DESC LIMIT 6''',
+                (db.stamp(now - timedelta(hours=memory.RECENT_HOURS)), db.stamp(now)))][::-1]
 
         chat = memory.prepare_history(chat)
         wake_context = reasons | {'commitments': [
@@ -221,7 +223,10 @@ if __name__ == '__main__':
     database.tables.create_tables()
     db.initialize()
     from agent import consolidation
+    from routers import channels
     from database import calendar, delivery, model_usage, plans, progress, work
     for module in (work, model_usage, plans, progress, calendar, delivery, consolidation):
         module.initialize()
+    channels.initialize()
+    database.conversations.initialize_shared()
     asyncio.run(run())

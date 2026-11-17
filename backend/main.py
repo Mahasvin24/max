@@ -25,6 +25,7 @@ def create_app():
     from agent import consolidation
     consolidation.initialize()
     channels.initialize()
+    database.conversations.initialize_shared()
     app = Flask(__name__)
     app.json.sort_keys = False
     app.register_error_handler(HTTPException, http_error)

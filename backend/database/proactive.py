@@ -140,15 +140,11 @@ def publish_decision(c, identifier, now, *, route=True):
                 db.stamp(now + timedelta(hours=2)), row['message']))
         c.execute("UPDATE routine_decisions SET delivery_state='held' WHERE id=?", (identifier,))
         return
-    state = c.execute('SELECT conversation_id FROM agent_clock WHERE id=1').fetchone()
-    conversation_id = state['conversation_id']
-    if not conversation_id or not c.execute('SELECT 1 FROM conversations WHERE id=?',(conversation_id,)).fetchone():
-        conversation_id = c.execute('INSERT INTO conversations(title,created_at,updated_at) VALUES(?,?,?)',
-                                    ('Max check-ins',db.stamp(now),db.stamp(now))).lastrowid
-        c.execute('UPDATE agent_clock SET conversation_id=? WHERE id=1',(conversation_id,))
-    message_id = c.execute('INSERT INTO messages(conversation_id,role,content,created_at) VALUES(?,?,?,?)',
-                           (conversation_id,'assistant',row['message'],db.stamp(now))).lastrowid
-    c.execute('UPDATE conversations SET updated_at=? WHERE id=?',(db.stamp(now),conversation_id))
+    from . import conversations, messages
+
+    conversation_id = conversations.ensure_shared(c, db.stamp(now))
+    message_id = messages.append(c, conversation_id, 'assistant', row['message'],
+                                 source='proactive', now=now)['id']
     c.execute('UPDATE routine_decisions SET message_id=?,conversation_id=? WHERE id=?',
               (message_id,conversation_id,identifier))
 

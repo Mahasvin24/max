@@ -83,8 +83,8 @@ DEFINITIONS = {
     'save_night_plan': (NightPlanInput, 'Configure the explicitly requested nightly wind-down start and bedtime goal, or disable it. This is a start cue, not a completion deadline on every habit. Do not invent chores or change habit targets or quiet hours.'),
     'archive_routine': (Archive, 'Remove a habit or group from future schedules and skip its pending occurrences.'),
     'routine_action': (ActionInput, 'Mark explicitly reported habits done, skip, or snooze occurrences until a timezone-aware timestamp. For wind-down snoozes use night_day and empty occurrence_ids; never complete habits from a wind-down cue or infer sleep.'),
-    'remember_context': (Remember, 'Remember user-provided circumstances across chats. For sickness set pause_ordinary=true and expires_at to local midnight unless the user specifies a duration. This never pauses medication. To end the circumstance, remove/update the memory.'),
-    'forget_context': (Forget, 'Clear a remembered circumstance, including when the user says they feel better.'),
+    'remember_context': (Remember, 'Remember user-provided circumstances or standing preferences across chats. For sickness set pause_ordinary=true and expires_at to local midnight unless the user specifies a duration. This never pauses medication. To end the circumstance, remove/update the memory.'),
+    'forget_context': (Forget, 'Clear a remembered circumstance or preference, including when the user says they feel better.'),
     'decide_routine_reminder': (Reminder, 'Notify about due incomplete occurrences, or wait and set the next check. Server enforces quiet hours, snoozes and 20-minute spacing. Supply a short actionable message when notifying.'),
     'decide_night_reminder': (NightReminder, 'Decide whether to nudge the current nightly wind-down session or wait. Encourage starting nightly care and being in bed before the goal; do not label the start as overdue or assume sleep. Bedtime, sickness pauses, snoozes and spacing are enforced.'),
 }

@@ -28,16 +28,17 @@ processes. The directory must be writable. This uses Unix file locking, matching
 macOS/Linux hosting.
 Back up an existing database before deployment and stop writers while copying it.
 
-Chat, titles, scheduled turns, and conversation routing use Claude Haiku 5.5
+Chat and scheduled turns use Claude Haiku 5.5
 (`claude-haiku-5-5`) by default. Set `ANTHROPIC_MODEL` to override the model and
 `ANTHROPIC_BASE_URL` to use a gateway such as UCSB AI Commons; the SDK calls its
 native `/messages` endpoint. The gateway URL in `.env` is used as supplied.
 
-Conversation routing uses Anthropic by default, avoiding a local model checkpoint,
-Torch, and Transformers on the host. A routing failure creates a new conversation;
-chat still uses the normal streaming agent. For the optional local Laya router,
-install `requirements-laya.txt`, provide `models/laya`, and set
-`MAX_CONVERSATION_ROUTER=laya`. Laya loads lazily on the first routing request.
+The web and worker initialize one shared timeline for the apps, Telegram, and
+proactive messages. See the [migration runbook](../docs/TRIAL_RUNBOOK.md#upgrade-to-the-shared-timeline)
+before updating an existing server. `GET /messages?limit=50` loads the latest
+page. Use exclusive `before_id` for scrollback and `after_id` for refresh.
+A streamed reply identifies the persisted user message in the `conversation`
+event and the persisted assistant message in `done`.
 
 ## Deploy on PythonAnywhere
 
@@ -249,7 +250,7 @@ uses a gentle fallback cue. A model outage leaves generic heartbeats silent and
 uses existing eligibility checks for routine/promised-follow-up fallback messages.
 
 Every proactive notification decision atomically creates an assistant message in
-**Max check-ins** before exposing the desktop notification. The app refreshes chat
+the shared timeline before exposing the desktop notification. The app refreshes chat
 history while idle and opens that conversation when a notification is clicked.
 Desktop states are `pending`, `blocked`, `failed`, `requested`, and `cancelled`;
 `requested` means submitted to macOS, never read. Blocked/failed submissions retry

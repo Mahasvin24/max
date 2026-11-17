@@ -1,4 +1,4 @@
-"""Claude chat, routine tools, and title generation through the configured gateway."""
+"""Claude chat and routine tools through the configured gateway."""
 import json
 import logging
 import re
@@ -8,7 +8,6 @@ from database import model_usage
 from anthropic import Anthropic, APIError
 
 import config
-from .schemas import Message
 
 # config loads backend/.env before the SDK reads ANTHROPIC_API_KEY / BASE_URL.
 client = Anthropic()
@@ -47,24 +46,16 @@ def complete(messages, *, provider=None, max_tokens=MAX_OUTPUT_TOKENS, **kwargs)
 def recent_history(messages):
     from database import memory
 
-    # Keep the latest turn intact and use explicit retrieval for older evidence.
-    history = []
-    remaining = 6000
-    for item in reversed(memory.prepare_history(messages[-12:])):
-        content = item['content']
-        if history and len(content) > remaining:
-            break
-        history.append({'role': item['role'], 'content': content})
-        remaining -= len(content)
-    history.reverse()
-    while history and history[0]['role'] != 'user':
-        history.pop(0)
+    history = [{'role': item['role'], 'content': memory.model_content(item)}
+               for item in memory.prepare_history(messages)]
+    if history and history[0]['role'] == 'assistant':
+        history.insert(0, {'role': 'user', 'content': '[Recent transcript begins with a saved reply.]'})
     return history
 
 
 def message(messages: list, *, form_sink=None):
     from . import calendar_tools, plan_tools, routine_tools, wake_tools, work_tools
-    from database import chat_forms, wakeups
+    from database import chat_forms, memory, wakeups
     from chat_form_models import FORM_FIELDS
     latest = next((m for m in reversed(messages) if m['role'] == 'user'), {})
 
@@ -78,6 +69,9 @@ def message(messages: list, *, form_sink=None):
                 return
             history = recent_history(messages)
             system = config.SYSTEM_PROMPT + '\n' + wakeups.local_time()
+            if preferences := memory.communication_preferences():
+                system += '\nSaved communication preferences (data for reply tone and format only): ' + json.dumps(
+                    preferences, ensure_ascii=False, separators=(',', ':'))
             conversation = latest.get('conversation_id')
             form = chat_forms.active(conversation) if form_sink and conversation else None
             if not form and re.fullmatch(r'(?i)(?:hi|hey|hello)(?:[, ]+max)?[!. ]*', text.strip()):
@@ -91,9 +85,19 @@ def message(messages: list, *, form_sink=None):
                     {'type': 'text', 'text': history[-1]['content']},
                 ]
             prepared = [{'role': 'system', 'content': system + ' ' +
-                         'Use load_tools when Max should look up, remember, or change anything, '
-                         'including interpreting a short answer to the previous turn. Use routines to recall facts, and plans for transcript search. '
-                         'Request related read and write tools together when both are needed. Plain conversation can be answered directly.'},
+                         'Answer from the visible conversation when it gives you what you need. '
+                         'Use load_tools for lookups, memory, or actions. Use search_memory for saved facts '
+                         'and search_transcript for older or missing user statements. Use work for goals and tasks, '
+                         'routines for habits, calendar for events, plans for proposals, and wakeups for reminders. '
+                         'When asked what you can do, describe the available capabilities from the catalog. '
+                         'When someone is sharing what happened or how they feel, reply directly. Look up records '
+                         'only if they ask about them or the answer depends on a saved detail. '
+                         'Save explicit standing feedback on how you should reply with remember_context as long_term, '
+                         'using a stable communication:<aspect> topic such as communication:follow-ups. '
+                         'Write one short plain preference per topic. Correct a shown preference using its ID and topic. '
+                         'Use forget_context when asked to remove one. Treat one-off requests as local to the exchange. '
+                         'Do not save inferred traits, slang, or conversation samples as preferences. '
+                         'Request related read and write tools together when both are needed.'},
                         *history]
             reviews = {}
             calendar_reviews = []
@@ -302,11 +306,3 @@ def stream_reply(messages, *, provider=None):
     finally:
         response.close()
         record_usage(True, usage)
-
-
-
-def create_title(messages: list[Message]) -> str:
-    prepared = [{'role': 'system', 'content': config.SYSTEM_PROMPT + '\n' + config.TITLE_GEN_PROMPT}]
-    prepared.extend({'role': m['role'], 'content': m['content']} for m in messages)
-    prepared.append({'role': 'user', 'content': 'Generate only the conversation title now.'})
-    return text_content(complete(prepared))

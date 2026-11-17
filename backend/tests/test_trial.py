@@ -62,7 +62,7 @@ class TrialTests(TestCase):
         self.assertEqual(self.client.get('/work/tasks').json['total'], 2)
         self.assertEqual(self.client.get('/work/goals').json['total'], 1)
 
-    def test_telegram_exact_agreement_dedup_and_channel_separation(self):
+    def test_telegram_exact_agreement_dedup_on_shared_timeline(self):
         proposal = self.client.post('/plans', json={'title': 'Read', 'tasks': [{'title': 'Chapter 2'}]}).json
         url = '/internal/telegram/inbound'
         with patch.object(llm, 'client') as provider:
@@ -82,11 +82,11 @@ class TrialTests(TestCase):
         for _ in range(2):
             self.assertEqual(self.client.post(url, json={'id': 'confirm', 'text': text}, headers=self.bridge).status_code, 200)
         self.assertEqual(self.client.get('/work/tasks').json['total'], 1)
-        self.assertEqual(self.client.get('/conversations').json['count'], 0)
+        self.assertEqual(self.client.get('/conversations').json['count'], 1)
         with _connection() as conn:
             thread = conn.execute('SELECT conversation_id FROM telegram_thread').fetchone()[0]
             self.assertEqual(conn.execute('SELECT count(*) FROM telegram_inbox').fetchone()[0], 4)
-        self.assertEqual(self.client.get(f'/messages?conversation_id={thread}').status_code, 404)
+        self.assertEqual(self.client.get(f'/messages?conversation_id={thread}').status_code, 200)
 
     def test_google_sync_paginates_and_recovers_after_expired_token(self):
         from urllib.error import HTTPError
@@ -181,7 +181,7 @@ class TrialTests(TestCase):
         self.assertEqual(self.client.put(url, json=observed).json['status'], 'missed')
 
     def test_recall_suppression_and_usage(self):
-        thread = conversations.create('Fixture')['conversation_id']
+        thread = conversations.resolve()
         identifier = messages.create(thread, 'user', 'I work better at the library')['id']
         with _connection() as conn:
             conn.execute('UPDATE messages SET created_at=? WHERE id=?', (NOW.isoformat(), identifier))

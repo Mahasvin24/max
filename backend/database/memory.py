@@ -1,7 +1,7 @@
 """Dated, source-backed memory. Forgotten rows are tombstones, never retrieval input."""
 import json
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from .helpers import _connection
 
 
@@ -27,9 +27,16 @@ def initialize(c):
         day TEXT NOT NULL, content TEXT NOT NULL, created_at TEXT NOT NULL)''')
 
 
+def shared_evidence(reference):
+    """SQL predicate for source-backed facts, including pre-transcript facts."""
+    return f"""NOT EXISTS (SELECT 1 FROM messages evidence CROSS JOIN shared_conversation timeline
+        WHERE evidence.id={reference} AND evidence.conversation_id!=timeline.conversation_id)"""
+
+
 def active(c, now):
-    return [dict(r) for r in c.execute('''SELECT * FROM routine_memory WHERE state='active'
+    return [dict(r) for r in c.execute(f'''SELECT * FROM routine_memory WHERE state='active'
         AND (valid_from IS NULL OR valid_from<=?) AND (expires_at IS NULL OR expires_at>?)
+        AND {shared_evidence('routine_memory.source_message_id')}
         ORDER BY updated_at DESC,id DESC''', (now,now))]
 
 
@@ -125,7 +132,10 @@ def recall(query='', include_episodes=False, now=None):
         episodes = []
         if include_episodes and terms:
             # Forgotten/corrected source material is not a candidate for re-extraction.
-            rows = c.execute('''SELECT e.* FROM memory_episodes e WHERE NOT EXISTS (
+            rows = c.execute('''SELECT e.* FROM memory_episodes e JOIN messages source ON source.id=e.message_id
+                WHERE source.conversation_id=COALESCE((SELECT conversation_id FROM shared_conversation),source.conversation_id)
+                AND NOT EXISTS (SELECT 1 FROM memory_suppressed_sources WHERE message_id=e.message_id)
+                AND NOT EXISTS (
                 SELECT 1 FROM routine_memory m WHERE m.source_message_id=e.message_id
                 AND (m.state!='active' OR m.updated_at!=m.created_at)) ORDER BY e.message_id DESC LIMIT 200''').fetchall()
             episodes = [dict(r) for r in rows if any(t in r['content'].lower() for t in terms)][:8]
@@ -133,17 +143,58 @@ def recall(query='', include_episodes=False, now=None):
             'instruction':'User evidence only. Episodes are historical, not necessarily current. Temporary context overrides the baseline only during its effective dates; never re-save recalled or forgotten facts.'}
 
 
+RECENT_HOURS = 48
+HISTORY_BYTES = 24 * 1024
+SUPPRESSED_TEXT = '[Earlier user evidence was corrected or forgotten. Use current memory and new statements.]'
+
+
+def model_content(message):
+    content = SUPPRESSED_TEXT if message.get('suppressed') else message['content']
+    if timestamp := message.get('created_at'):
+        return f"[{timestamp} · {message.get('source', 'unknown')}]\n{content}"
+    return content
+
+
+def budget_history(newest_first):
+    history = []
+    remaining = HISTORY_BYTES
+    for row in newest_first:
+        message = dict(row)
+        if history:
+            size = len(model_content(message).encode('utf-8'))
+            if size > remaining:
+                break
+            remaining -= size
+        history.append(message)
+    return history[::-1]
+
+
 def prepare_history(messages):
     """Keep the visible transcript intact, but don't feed retracted evidence back to the agent."""
-    ids = [m['id'] for m in messages if m.get('id') is not None]
+    ids = {identifier for message in messages
+           for key in ('id', 'reply_to_id') if (identifier := message.get(key)) is not None}
     if not ids:
         return messages
     with _connection() as c:
         placeholders = ','.join('?' for _ in ids)
         suppressed = {r['message_id'] for r in c.execute(
-            f'SELECT message_id FROM memory_suppressed_sources WHERE message_id IN ({placeholders})', ids)}
-    return [dict(m,content='[Earlier user evidence was corrected or forgotten. Use current memory and new statements.]')
-            if m.get('id') in suppressed else m for m in messages]
+            f'SELECT message_id FROM memory_suppressed_sources WHERE message_id IN ({placeholders})', tuple(ids))}
+    return [dict(m,content=SUPPRESSED_TEXT)
+            if m.get('id') in suppressed or m.get('reply_to_id') in suppressed else m for m in messages]
+
+
+def communication_preferences(now=None):
+    """Load a small set of explicit, source-backed preferences for each chat."""
+    from . import routines as db
+    at = db.stamp(now or db.now_utc())
+    with _connection() as c:
+        return [dict(row) for row in c.execute(f'''SELECT m.id, m.topic, substr(m.fact,1,240) AS fact
+            FROM routine_memory m WHERE m.state='active' AND m.kind='long_term'
+            AND m.topic GLOB 'communication:?*' AND m.source_message_id IS NOT NULL
+            AND (m.valid_from IS NULL OR m.valid_from<=?) AND (m.expires_at IS NULL OR m.expires_at>?)
+            AND NOT EXISTS (SELECT 1 FROM memory_suppressed_sources s WHERE s.message_id=m.source_message_id)
+            AND {shared_evidence('m.source_message_id')}
+            ORDER BY m.updated_at DESC,m.id DESC LIMIT 4''', (at, at))]
 
 
 def for_agent(query='', include_episodes=False):
@@ -168,35 +219,41 @@ def for_agent(query='', include_episodes=False):
 
 
 def search_transcript(query, *, recent=False):
-    from datetime import timedelta
     from . import routines
 
     query = query.strip()
     if not 1 <= len(query) <= 200:
         raise ValueError('Search requires 1–200 characters')
-    since = routines.stamp(routines.now_utc() - timedelta(hours=24)) if recent else None
+    since = routines.stamp(routines.now_utc() - timedelta(hours=RECENT_HOURS)) if recent else None
     with _connection() as conn:
-        rows = conn.execute("""SELECT m.id,m.conversation_id,m.created_at,m.content
+        rows = conn.execute("""SELECT m.id,m.conversation_id,m.created_at,m.source,substr(m.content,max(1,instr(lower(m.content),lower(?))-160),800) AS content
             FROM messages m WHERE m.role='user' AND instr(lower(m.content),lower(?))>0
+            AND m.conversation_id=(SELECT conversation_id FROM shared_conversation)
             AND (? IS NULL OR julianday(m.created_at)>=julianday(?))
             AND NOT EXISTS (SELECT 1 FROM memory_suppressed_sources s WHERE s.message_id=m.id)
-            ORDER BY m.id DESC LIMIT 30""", (query, since, since)).fetchall()
+            ORDER BY m.id DESC LIMIT 12""", (query, query, since, since)).fetchall()
     return {'items': [dict(row) for row in rows]}
 
 
 def save_consolidated(topic, fact, source_message_id, now):
-    """An older source can add a new topic, but cannot replace present understanding."""
+    with _connection() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        store_consolidated(conn, topic, fact, source_message_id, now)
+
+
+def store_consolidated(conn, topic, fact, source_message_id, now):
+    """An older source can add a new topic but cannot replace present understanding."""
     from . import routines
 
     topic = topic.strip().lower()
     at = routines.stamp(now)
-    with _connection() as conn:
-        conn.execute('BEGIN IMMEDIATE')
-        if not conn.execute("SELECT 1 FROM messages WHERE id=? AND role='user'", (source_message_id,)).fetchone():
-            return
-        if conn.execute('SELECT 1 FROM memory_suppressed_sources WHERE message_id=?', (source_message_id,)).fetchone():
-            return
-        if conn.execute('SELECT 1 FROM routine_memory WHERE topic=? OR fact=?', (topic, fact)).fetchone():
-            return
-        conn.execute("""INSERT INTO routine_memory(fact,pause_ordinary,kind,updated_at,source_message_id,topic,created_at)
-            VALUES(?,0,'long_term',?,?,?,?)""", (fact, at, source_message_id, topic, at))
+    if not topic or not fact.strip() or not conn.execute(f"""SELECT 1 FROM messages WHERE id=? AND role='user'
+        AND {shared_evidence('messages.id')}""", (source_message_id,)).fetchone():
+        return
+    if conn.execute('SELECT 1 FROM memory_suppressed_sources WHERE message_id=?', (source_message_id,)).fetchone():
+        return
+    if conn.execute(f"""SELECT 1 FROM routine_memory WHERE (topic=? OR fact=?)
+        AND {shared_evidence('routine_memory.source_message_id')}""", (topic, fact)).fetchone():
+        return
+    conn.execute("""INSERT INTO routine_memory(fact,pause_ordinary,kind,updated_at,source_message_id,topic,created_at)
+        VALUES(?,0,'long_term',?,?,?,?)""", (fact, at, source_message_id, topic, at))

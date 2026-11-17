@@ -13,7 +13,7 @@ class ConversationList(BaseModel):
     count: int
 
 class Message(BaseModel):
-    conversation: Conversation
+    conversation: Conversation | None = None
     content: str
     supports_forms: bool = False
     form_draft: FormInput | None = None
@@ -24,4 +24,6 @@ class MessageResponse(BaseModel):
     role: str
     content: str
     created_at: str
+    source: str = "unknown"
+    reply_to_id: int | None = None
     form: dict | None = None

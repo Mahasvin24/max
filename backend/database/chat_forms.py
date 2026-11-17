@@ -27,6 +27,7 @@ def initialize(conn):
         operation_id TEXT NOT NULL,
         event_id TEXT
     )""")
+    conn.execute('CREATE INDEX IF NOT EXISTS chat_forms_message ON chat_forms(message_id)')
     conn.execute("""CREATE UNIQUE INDEX IF NOT EXISTS chat_forms_one_open
         ON chat_forms(conversation_id) WHERE state IN ('draft','submitting')""")
 

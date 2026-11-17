@@ -34,7 +34,7 @@ class ChatFormTests(TestCase):
         return messages[-1]['form']
 
     def test_partial_field_reaches_model_once_and_form_updates_in_thread(self):
-        conversation = conversations.create('Event')
+        conversation = conversations.shared_listing()[0]
         draft = self.shown(conversation)
         update = {'id': draft['id'], 'revision': draft['revision'],
                   'fields': {'location': 'Room 104'}}
@@ -59,7 +59,7 @@ class ChatFormTests(TestCase):
         self.assertEqual(self.chat(conversation, 'Try old revision', update).status_code, 409)
 
     def test_submission_conflict_and_retry_keep_same_event_identity(self):
-        conversation = conversations.create('Event')
+        conversation = conversations.shared_listing()[0]
         draft = self.shown(conversation)
         body = {'id': draft['id'], 'revision': draft['revision'], 'fields': {
             'start': '2030-01-08T10:00:00Z', 'end': '2030-01-08T11:00:00Z'}}
@@ -81,7 +81,7 @@ class ChatFormTests(TestCase):
             self.assertEqual(create.call_count, 2)
 
     def test_discard_and_legacy_client(self):
-        conversation = conversations.create('Event')
+        conversation = conversations.shared_listing()[0]
         draft = self.shown(conversation)
         path = f"/conversations/{conversation['conversation_id']}/forms/discard"
         self.assertEqual(self.client.post(path, json={'id': draft['id'],
@@ -106,7 +106,7 @@ class ChatFormTests(TestCase):
     def test_routine_task_and_goal_forms_submit_once(self):
         from database import routines
 
-        conversation = conversations.create('Commitments')
+        conversation = conversations.shared_listing()[0]
         identifier = conversation['conversation_id']
         path = f'/conversations/{identifier}/forms/submit'
         group = routines.snapshot()['groups'][0]
