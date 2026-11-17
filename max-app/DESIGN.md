@@ -105,21 +105,18 @@ Geometry and regeneration commands live in [`../logo/README.md`](../logo/README.
 
 ## Interaction
 
-- Command-Shift-N starts a chat in the focused window; Command-N retains the
-  native New Window command. Control-Command-S toggles that window's sidebar.
+- Command-N opens another window onto the shared chat. Control-Command-S toggles the sidebar.
 - Up/down arrows navigate enabled sidebar rows when focus is in the sidebar.
-- New chats center the personal greeting and orbital logo artwork in the space
-  above the composer. The composer is the only starting action; there are no
-  preset prompts or decorative capability labels in the input.
+- An empty timeline uses the Max mark and an invitation to start chatting.
+  Connection failures offer Retry and a route to Settings.
 - The gear beside the profile in the sidebar footer opens Settings, with
   Integrations and Trends. Chat and Routine retain their workspace indicator.
 - Return sends; Shift-Return inserts a newline. Text remains editable during a
   response, but Send stays disabled until completion or failure.
 - The native composer input starts at two lines, grows to six, then scrolls.
-- A newly submitted message scrolls to the top of the conversation area. The
-  reply appears beneath it; a flexible bottom inset preserves that position
-  until the reply fills the available height. The first bubble rises into place;
-  later turns animate their scroll. Reduce Motion keeps both transitions instant.
+- Chat uses one reading column with date dividers, speaker names, local times,
+  and Telegram labels. New replies follow the bottom when the reader is there.
+  Loading older messages preserves the reader's position.
 - Unbuilt features remain visibly disabled with tooltips. They perform no actions.
 
 ## Verification

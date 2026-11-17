@@ -53,15 +53,16 @@ nonisolated struct APIClient {
             try await APIClient.request(.get, conversationsPath)
         }
 
-        /// `DELETE /conversations?conversation_id=`
-        @discardableResult
-        static func deleteConversation(conversationId id: Int) async throws -> Status {
-            try await APIClient.request(.delete, conversationsPath, query: conversationId(id))
-        }
-
         /// `GET /messages?conversation_id=` — the messages of one conversation.
         static func messages(conversationId id: Int) async throws -> [MessageResponse] {
             try await APIClient.request(.get, messagesPath, query: conversationId(id))
+        }
+
+        static func page(before: Int?, after: Int?) async throws -> [MessageResponse] {
+            var query = [URLQueryItem(name: "limit", value: "50")]
+            if let before { query.append(URLQueryItem(name: "before_id", value: String(before))) }
+            if let after { query.append(URLQueryItem(name: "after_id", value: String(after))) }
+            return try await APIClient.request(.get, messagesPath, query: query)
         }
 
         /// One item out of the server's streamed reply to `POST /messages`:
@@ -69,12 +70,14 @@ nonisolated struct APIClient {
         /// final saved message once the full reply is known.
         enum StreamEvent {
             case conversation(Int)
+            case accepted(MessageResponse)
             case chunk(String)
             case done(MessageResponse)
         }
 
         private struct ConversationSelection: Decodable {
             var conversationId: Int
+            var message: MessageResponse?
         }
 
         private struct StreamFailure: Decodable {
@@ -97,7 +100,9 @@ nonisolated struct APIClient {
             }
             do {
                 if name == "conversation" {
-                    return .conversation(try decoder.decode(ConversationSelection.self, from: data).conversationId)
+                    let selection = try decoder.decode(ConversationSelection.self, from: data)
+                    if let message = selection.message { return .accepted(message) }
+                    return .conversation(selection.conversationId)
                 }
                 return .done(try decoder.decode(MessageResponse.self, from: data))
             } catch {
@@ -105,16 +110,6 @@ nonisolated struct APIClient {
             }
         }
 
-        /// `POST /messages`, streamed — the agent's reply arrives piece by
-        /// piece over Server-Sent Events instead of as one JSON body.
-        ///
-        /// Pass `Conversation()` (id `-1`) to let the backend route the message
-        /// into an existing conversation or create and title a new one. The
-        /// A `conversation` event identifies the selected row before text starts
-        /// streaming. The `.done` event repeats that ID for compatibility.
-        ///
-        /// Throws `APIError.requestFailed(statusCode: 404, ...)` if the
-        /// conversation no longer exists.
         static func updateForm(conversationID: Int, input: ChatFormInput, discard: Bool) async throws -> ChatForm {
             let action = discard ? "discard" : "submit"
             return try await APIClient.request(.post, "/conversations/\(conversationID)/forms/\(action)", body: input)

@@ -63,83 +63,159 @@ struct MaxPhoneApp: App {
 }
 
 private struct PhoneChat: View {
-    @State private var model = ChatViewModel()
+    @State private var model = ChatViewModel(loadPage: APIClient.Chat.page)
+    @Environment(\.scenePhase) private var scenePhase
+    @AppStorage("maxServerURL") private var server = TrialConnection.baseURL
     @State private var draft = ""
-    @State private var showingConversations = false
+    @State private var followsLatest = true
+    @State private var topMetrics = TimelineScrollMetrics()
+    @State private var beforePrepend: TimelineScrollMetrics?
+    @State private var position = ScrollPosition(edge: .bottom)
 
     var body: some View {
         NavigationStack {
-            ScrollViewReader { scroll in
-                ScrollView {
-                    LazyVStack(spacing: 16) {
-                        ForEach(model.messages) { message in
-                            VStack(alignment: .leading, spacing: 8) {
-                                if !message.content.isEmpty {
-                                    Text(message.content)
-                                        .textSelection(.enabled)
-                                        .padding(12)
-                                        .frame(maxWidth: .infinity, alignment: message.isFromUser ? .trailing : .leading)
-                                        .background(message.isFromUser ? Color.secondary.opacity(0.08) : .clear,
-                                                    in: RoundedRectangle(cornerRadius: 12))
-                                }
-                                if let form = message.form, ChatFormCard.supports(form.kind) {
-                                    ChatFormCard(form: form, model: model)
-                                }
-                            }
-                            .id(message.id)
-                        }
-                        if model.isAwaitingResponse { ProgressView() }
-                        if let error = model.lastError { Text(error).foregroundStyle(.secondary) }
-                        Color.clear.frame(height: 1).id("latest")
+            Group {
+                if model.isLoadingConversation || (!model.timelineLoaded && model.connectionIssue == nil) {
+                    ProgressView("Loading chat")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if let issue = model.connectionIssue {
+                    ContentUnavailableView {
+                        Label(issue.title, systemImage: "exclamationmark.circle")
+                    } description: {
+                        Text(issue.detail)
+                    } actions: {
+                        Button("Try again") { Task { await model.openTimeline() } }
+                            .buttonStyle(.borderedProminent)
+                        NavigationLink("Open settings") { SettingsScreen().navigationTitle("Settings") }
                     }
-                    .padding()
+                } else if model.timelineLoaded && model.messages.isEmpty {
+                    ContentUnavailableView("Start a conversation", systemImage: "bubble.left",
+                                           description: Text("Ask Max a question or talk through what’s next."))
+                } else {
+                    transcript
                 }
-                .onChange(of: model.messages.last?.content) { _, _ in scroll.scrollTo("latest", anchor: .bottom) }
             }
             .safeAreaInset(edge: .bottom) {
-                HStack {
-                    TextField("Message Max", text: $draft, axis: .vertical)
-                    Button("Send", systemImage: "arrow.up.circle.fill") {
-                        let text = draft
-                        draft = ""
-                        Task { await model.sendMessage(text: text) }
-                    }
-                    .labelStyle(.iconOnly)
-                    .disabled(model.isSending || model.isSubmittingForm || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-                .padding()
-                .background(.bar)
+                if model.timelineLoaded { composer }
             }
-            .navigationTitle(model.conversation.title.isEmpty ? "Max" : model.conversation.title)
+            .navigationTitle("Max")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Conversations", systemImage: "clock") {
-                        showingConversations = true
-                        Task { await model.fetchAllConversations() }
-                    }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("New chat", systemImage: "square.and.pencil") {
-                        draft = ""
-                        model.startNewChat()
-                    }
-                }
-            }
-            .sheet(isPresented: $showingConversations) {
-                NavigationStack {
-                    List(model.conversationList.conversations) { conversation in
-                        Button(conversation.title) {
-                            showingConversations = false
-                            draft = ""
-                            Task { await model.fetchConversation(id: conversation.id) }
-                        }
-                    }
-                    .navigationTitle("Conversations")
-                    .toolbar { Button("Close") { showingConversations = false } }
-                }
+        }
+        .onChange(of: server) {
+            draft = ""
+            model.startNewChat()
+            Task { await model.openTimeline() }
+        }
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            while !Task.isCancelled {
+                await model.refreshTimeline()
+                try? await Task.sleep(for: .seconds(15))
             }
         }
+    }
+
+    private var transcript: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                if model.hasOlderMessages {
+                    Button {
+                        beforePrepend = topMetrics
+                        Task {
+                            if !(await model.loadOlderMessages()) { beforePrepend = nil }
+                        }
+                    } label: {
+                        Label("Load older messages", systemImage: "arrow.up").font(.footnote)
+                    }
+                    .disabled(model.isLoadingOlder || model.isSending)
+                }
+                ForEach(Array(model.messages.enumerated()), id: \.element.id) { index, message in
+                    if let date = message.dayHeading(after: index > 0 ? model.messages[index - 1] : nil) {
+                        HStack(spacing: 12) {
+                            Text(date, format: .dateTime.weekday(.abbreviated).month(.abbreviated).day().year())
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .accessibilityAddTraits(.isHeader)
+                            Rectangle().fill(.separator).frame(height: 1)
+                        }
+                    }
+                    messageRow(message)
+                }
+                if model.isAwaitingResponse { ProgressView("Max is responding").font(.footnote) }
+                if let error = model.lastError { Text(error).font(.footnote).foregroundStyle(.secondary) }
+            }
+            .frame(maxWidth: 640, alignment: .leading)
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .top)
+        }
+        .scrollPosition($position)
+        .onScrollGeometryChange(for: Bool.self) { geometry in
+            geometry.contentSize.height - geometry.visibleRect.maxY < 80
+        } action: { _, nearBottom in followsLatest = nearBottom }
+        .onScrollGeometryChange(for: TimelineScrollMetrics.self) { geometry in
+            TimelineScrollMetrics(contentHeight: geometry.contentSize.height,
+                                  offset: max(0, geometry.contentOffset.y + geometry.contentInsets.top))
+        } action: { _, metrics in
+            if let previous = beforePrepend, metrics.contentHeight > previous.contentHeight {
+                position.scrollTo(y: previous.offset + metrics.contentHeight - previous.contentHeight)
+                beforePrepend = nil
+            }
+            if metrics.offset < 150 { topMetrics = metrics }
+        }
+        .onChange(of: model.lastSubmittedMessageID) { _, id in
+            if id != nil {
+                followsLatest = true
+                position.scrollTo(edge: .bottom)
+            }
+        }
+        .onChange(of: model.messages.last?.id) { _, _ in
+            if followsLatest { position.scrollTo(edge: .bottom) }
+        }
+        .onChange(of: model.messages.last?.content) { _, _ in
+            if followsLatest { position.scrollTo(edge: .bottom) }
+        }
+    }
+
+    private func messageRow(_ message: MessageResponse) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text(message.speaker).fontWeight(.semibold).foregroundStyle(.primary)
+                if message.source == "telegram" { Text("Telegram") }
+                if let timestamp = message.timestamp { Text(timestamp, format: .dateTime.hour().minute()) }
+            }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            if !message.content.isEmpty { Text(message.content).textSelection(.enabled) }
+            if let form = message.form, ChatFormCard.supports(form.kind) {
+                ChatFormCard(form: form, model: model)
+            }
+        }
+        .padding(.horizontal, message.isFromUser ? 12 : 0)
+        .padding(.vertical, message.isFromUser ? 10 : 0)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.secondary.opacity(message.isFromUser ? 0.10 : 0), in: .rect(cornerRadius: 12))
+    }
+
+    private var composer: some View {
+        HStack(alignment: .bottom, spacing: 12) {
+            TextField("Message Max", text: $draft, axis: .vertical)
+                .lineLimit(1...6)
+                .frame(minHeight: 44, alignment: .leading)
+            Button("Send message", systemImage: "arrow.up.circle.fill") {
+                let text = draft
+                draft = ""
+                Task { await model.sendMessage(text: text) }
+            }
+            .labelStyle(.iconOnly)
+            .font(.title2)
+            .frame(minWidth: 44, minHeight: 44)
+            .disabled(model.isSending || model.isSubmittingForm || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+        .frame(maxWidth: 640)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 4)
+        .frame(maxWidth: .infinity)
+        .background(.bar)
     }
 }
 

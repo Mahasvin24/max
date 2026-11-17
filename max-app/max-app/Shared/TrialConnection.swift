@@ -2,7 +2,7 @@ import Foundation
 import Security
 
 nonisolated enum TrialConnection {
-    private static let localServer = "http://127.0.0.1:5000"
+    static let localServer = "http://127.0.0.1:8000"
 
     static var baseURL: String {
         resolvedServer(UserDefaults.standard.string(forKey: "maxServerURL"))
@@ -11,7 +11,8 @@ nonisolated enum TrialConnection {
     static func resolvedServer(_ savedServer: String?) -> String {
         guard let savedServer, !savedServer.isEmpty else { return localServer }
         let normalized = savedServer.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        if normalized == "https://riddlist.pythonanywhere.com" { return localServer }
+        if ["https://riddlist.pythonanywhere.com", "http://127.0.0.1:5000", "http://localhost:5000"]
+            .contains(normalized) { return localServer }
         return savedServer
     }
 
@@ -45,7 +46,8 @@ nonisolated enum TrialConnection {
             throw APIError.invalidURL
         }
         url.path = ""
-        guard let value = url.string else { throw APIError.invalidURL }
+        guard let entered = url.string else { throw APIError.invalidURL }
+        let value = resolvedServer(entered)
         let query = key(value)
         let data = [kSecValueData as String: Data(token.utf8)]
         var status = SecItemUpdate(query as CFDictionary, data as CFDictionary)

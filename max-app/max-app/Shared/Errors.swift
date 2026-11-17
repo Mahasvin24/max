@@ -35,3 +35,26 @@ enum APIError: Error, LocalizedError {
         }
     }
 }
+
+nonisolated struct ChatConnectionIssue: Equatable {
+    let title: String
+    let detail: String
+
+    init(_ error: Error, server: String = TrialConnection.baseURL) {
+        switch error {
+        case APIError.requestFailed(statusCode: 401, _), APIError.requestFailed(statusCode: 403, _):
+            title = "Max couldn’t open the chat"
+            detail = "The server denied access. Check the server address and API token in Settings."
+        case APIError.requestFailed(statusCode: 404, _), APIError.requestFailed(statusCode: 422, _),
+             APIError.decodingFailed:
+            title = "Chat history is unavailable"
+            detail = "Check the server address in Settings and make sure the Max server is up to date."
+        case APIError.connectionFailed where server == TrialConnection.localServer:
+            title = "Local Max server is offline"
+            detail = "Start the Max backend on port 8000, or connect to your server in Settings."
+        default:
+            title = "Max couldn’t load the chat"
+            detail = "Try again, or check the server address in Settings."
+        }
+    }
+}

@@ -4,30 +4,20 @@ import SwiftUI
 
 /// Window-local state and feature wiring. The break timer lives at app scope.
 struct ContentView: View {
-    @State private var viewModel = ChatViewModel()
+    @State private var viewModel = ChatViewModel(loadPage: APIClient.Chat.page)
     @State private var navigation = WorkspaceNavigation()
     @State private var workStore = WorkStore()
     @State private var sidebarVisible = true
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage("maxServerURL") private var server = TrialConnection.baseURL
 
     var body: some View {
         HSplitView {
             if sidebarVisible {
                 SidebarView(
-                    conversations: viewModel.conversationList.conversations,
-                    selection: viewModel.conversation.isNew ? nil : viewModel.conversation.id,
-                    status: viewModel.conversationListStatus,
                     destination: navigation.destination,
-                    onRoutine: { navigation.show(.routine) },
-                    onGoals: { navigation.show(.goals) },
                     onWorkspace: { navigation.show($0) },
-                    onNewChat: newChat,
-                    onSelect: selectConversation,
-                    onDelete: { conversation in
-                        Task { await viewModel.deleteConversation(id: conversation.id) }
-                    },
-                    onToggleSidebar: toggleSidebar,
-                    onRetry: { Task { await viewModel.fetchAllConversations() } }
+                    onToggleSidebar: toggleSidebar
                 )
                 .frame(minWidth: AppSpacing.sidebarMinimum,
                        idealWidth: AppSpacing.sidebarWidth,
@@ -48,7 +38,9 @@ struct ContentView: View {
                 case .calendar: TrialScreen(page: .calendar).id(navigation.destination)
                 case .settings: SettingsScreen()
                 case .chat:
-                    ChatScreen(viewModel: viewModel, text: $navigation.draft, focusRequest: navigation.focusRequest)
+                    ChatScreen(viewModel: viewModel, text: $navigation.draft, focusRequest: navigation.focusRequest) {
+                        navigation.show(.settings)
+                    }
                 }
             }
             .frame(minWidth: 580, maxWidth: .infinity, maxHeight: .infinity)
@@ -59,40 +51,26 @@ struct ContentView: View {
         .containerBackground(Color.surface, for: .window)
         .foregroundStyle(Color.textPrimary)
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-        .focusedSceneValue(\.newChat, newChat)
         .focusedSceneValue(\.toggleMaxSidebar, toggleSidebar)
-        .task {
-            await viewModel.fetchAllConversations()
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
             while !Task.isCancelled {
+                await viewModel.refreshTimeline()
                 try? await Task.sleep(for: .seconds(15))
-                guard !Task.isCancelled else { return }
-                await viewModel.refreshInBackground()
             }
         }
         .onChange(of: server) {
             workStore = WorkStore()
-            let isShowingSettings = navigation.destination == .settings
-            navigation.newChat(using: viewModel)
-            if isShowingSettings { navigation.show(.settings) }
-            Task { await viewModel.fetchAllConversations() }
+            navigation.draft = ""
+            viewModel.startNewChat()
+            if scenePhase == .active { Task { await viewModel.openTimeline() } }
         }
         .onChange(of: RoutineStore.shared.requestedConversationID, initial: true) { _, id in
-            guard let id else { return }
+            guard id != nil else { return }
             RoutineStore.shared.requestedConversationID = nil
             navigation.show(.chat)
-            Task {
-                await viewModel.fetchAllConversations()
-                await viewModel.fetchConversation(id: id)
-            }
+            Task { await viewModel.refreshTimeline() }
         }
-    }
-
-    private func newChat() {
-        navigation.newChat(using: viewModel)
-    }
-
-    private func selectConversation(_ id: Int) {
-        Task { await navigation.selectConversation(id, using: viewModel) }
     }
 
     private func toggleSidebar() { sidebarVisible.toggle() }
@@ -171,13 +149,19 @@ struct WorkspaceHeader: View {
                     .help("Show sidebar")
                 Text("Max").font(AppFont.sidebar)
             }
-            Spacer()
-            if destination == .chat || destination == .routine {
-                workspaceIndicator
+            if destination == .chat {
+                Text("Chat")
+                    .font(.system(size: 17, weight: .semibold))
+                    .accessibilityAddTraits(.isHeader)
             }
+            Spacer()
+            if destination == .routine { workspaceIndicator }
         }
         .padding(.horizontal, AppSpacing.xl)
-        .frame(height: destination == .chat || destination == .routine ? 60 : 48)
+        .frame(height: destination == .routine ? 60 : 48)
+        .overlay(alignment: .bottom) {
+            if destination == .chat { Rectangle().fill(Color.borderSubtle).frame(height: 1) }
+        }
     }
 
     private var workspaceIndicator: some View {

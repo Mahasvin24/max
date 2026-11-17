@@ -1,17 +1,29 @@
 import Foundation
 import Observation
 
+nonisolated struct TimelineScrollMetrics: Equatable {
+    var contentHeight: CGFloat = 0
+    var offset: CGFloat = 0
+}
+
 @MainActor
 @Observable
 final class ChatViewModel {
     typealias MessageStream = (Conversation, String) -> AsyncThrowingStream<APIClient.Chat.StreamEvent, Error>
     typealias ConversationListLoader = () async throws -> ConversationList
+    typealias PageLoader = (Int?, Int?) async throws -> [MessageResponse]
     typealias MessageLoader = (Int) async throws -> [MessageResponse]
 
     private(set) var conversationList = ConversationList()
     private(set) var conversation: Conversation
     private(set) var messages: [MessageResponse] = []
     private(set) var lastSubmittedMessageID: Int?
+    private(set) var hasOlderMessages = false
+    private(set) var isLoadingOlder = false
+    private(set) var timelineLoaded = false
+    private(set) var connectionIssue: ChatConnectionIssue?
+    private var isRefreshingTimeline = false
+    private var refreshCursor = 0
 
     enum FetchStatus { case notStarted, fetching, success, failed }
     private(set) var conversationListStatus: FetchStatus = .notStarted
@@ -31,6 +43,7 @@ final class ChatViewModel {
     @ObservationIgnored private let streamMessage: MessageStream
     @ObservationIgnored private let loadConversationList: ConversationListLoader
     @ObservationIgnored private let loadMessages: MessageLoader
+    @ObservationIgnored private let loadPage: PageLoader?
     private var conversationRequestID = UUID()
     private var listRequestID = UUID()
     private var nextLocalID = 0
@@ -38,11 +51,13 @@ final class ChatViewModel {
     init(conversation: Conversation = Conversation(),
          loadConversationList: @escaping ConversationListLoader = APIClient.Chat.allConversations,
          loadMessages: @escaping MessageLoader = APIClient.Chat.messages(conversationId:),
-         streamMessage: @escaping MessageStream = APIClient.Chat.streamMessage) {
+         streamMessage: @escaping MessageStream = APIClient.Chat.streamMessage,
+         loadPage: PageLoader? = nil) {
         self.conversation = conversation
         self.loadConversationList = loadConversationList
         self.loadMessages = loadMessages
         self.streamMessage = streamMessage
+        self.loadPage = loadPage
     }
 
     func dismissError() { lastError = nil }
@@ -90,10 +105,108 @@ final class ChatViewModel {
     }
 
     private func reloadFormHistory(_ selected: Int, requestID: UUID) async {
-        guard let history = try? await loadMessages(selected),
-              requestID == conversationRequestID, selected == conversation.id else { return }
-        messages = history
-        lastSubmittedMessageID = history.last(where: \.isFromUser)?.id
+        if let loadPage {
+            let anchor = messages.first { $0.form?.state == "draft" || $0.form?.state == "submitting" }?.id
+            guard let anchor, anchor > 0,
+                  let history = try? await loadPage(nil, anchor - 1),
+                  requestID == conversationRequestID, selected == conversation.id,
+                  !Task.isCancelled else { return }
+            mergeTimeline(history)
+        } else if let history = try? await loadMessages(selected),
+                  requestID == conversationRequestID, selected == conversation.id {
+            messages = history
+            lastSubmittedMessageID = history.last(where: \.isFromUser)?.id
+        }
+    }
+
+    func openTimeline() async {
+        guard let loadPage, !timelineLoaded, !isLoadingConversation else { return }
+        let requestID = conversationRequestID
+        isLoadingConversation = true
+        defer {
+            if conversationRequestID == requestID { isLoadingConversation = false }
+        }
+        do {
+            let list = try await loadConversationList()
+            let history = try await loadPage(nil, nil)
+            guard requestID == conversationRequestID, !Task.isCancelled else { return }
+            if let shared = list.conversations.first { conversation = shared }
+            messages = history
+            refreshCursor = history.last?.id ?? 0
+            hasOlderMessages = history.count == 50
+            connectionIssue = nil
+            timelineLoaded = true
+        } catch {
+            guard requestID == conversationRequestID, !Task.isCancelled else { return }
+            connectionIssue = ChatConnectionIssue(error)
+        }
+    }
+
+    func loadOlderMessages() async -> Bool {
+        guard let loadPage, hasOlderMessages, !isLoadingOlder, !isSending,
+              let first = messages.first(where: { $0.id > 0 })?.id else { return false }
+        let requestID = conversationRequestID
+        isLoadingOlder = true
+        defer {
+            if requestID == conversationRequestID { isLoadingOlder = false }
+        }
+        do {
+            let history = try await loadPage(first, nil)
+            guard requestID == conversationRequestID, !Task.isCancelled else { return false }
+            hasOlderMessages = history.count == 50
+            mergeTimeline(history)
+            return !history.isEmpty
+        } catch {
+            if requestID == conversationRequestID, !Task.isCancelled { lastError = error.localizedDescription }
+            return false
+        }
+    }
+
+    func refreshTimeline() async {
+        guard let loadPage, !isSending, !isSubmittingForm, !isLoadingOlder, !isRefreshingTimeline else { return }
+        guard timelineLoaded else {
+            if connectionIssue == nil { await openTimeline() }
+            return
+        }
+        let requestID = conversationRequestID
+        isRefreshingTimeline = true
+        defer {
+            if requestID == conversationRequestID { isRefreshingTimeline = false }
+        }
+        // Start after the contiguous server history, not after an optimistic or streamed reply.
+        var cursor = refreshCursor
+        do {
+            while !Task.isCancelled {
+                let history = try await loadPage(nil, cursor)
+                guard requestID == conversationRequestID, !isSending, !isSubmittingForm,
+                      !Task.isCancelled else { return }
+                mergeTimeline(history)
+                if let last = history.last?.id { cursor = last }
+                refreshCursor = cursor
+                if history.count < 50 { break }
+            }
+            if messages.contains(where: { $0.form?.state == "draft" || $0.form?.state == "submitting" }) {
+                await reloadFormHistory(conversation.id, requestID: requestID)
+            }
+        } catch {
+            // Refresh will retry while the timeline stays visible.
+        }
+    }
+
+    private func mergeTimeline(_ incoming: [MessageResponse]) {
+        guard !incoming.isEmpty else { return }
+        var saved = Dictionary(uniqueKeysWithValues: messages.filter { $0.id > 0 }.map { ($0.id, $0) })
+        let movedForms = Dictionary(incoming.compactMap { message in
+            message.form.map { ($0.id, message.id) }
+        }, uniquingKeysWith: max)
+        for message in incoming { saved[message.id] = message }
+        for (id, var message) in saved {
+            if let form = message.form, let anchor = movedForms[form.id], id < anchor {
+                message.form = nil
+                saved[id] = message
+            }
+        }
+        messages = saved.values.sorted { $0.id < $1.id } + messages.filter { $0.id < 0 }
     }
 
     /// Invalidates pending work before clearing the visible conversation.
@@ -101,6 +214,12 @@ final class ChatViewModel {
         conversationRequestID = UUID()
         conversation = Conversation()
         messages = []
+        hasOlderMessages = false
+        isLoadingOlder = false
+        isRefreshingTimeline = false
+        timelineLoaded = false
+        connectionIssue = nil
+        refreshCursor = 0
         lastSubmittedMessageID = nil
         isLoadingConversation = false
         isSending = false
@@ -149,18 +268,6 @@ final class ChatViewModel {
         }
     }
 
-    func deleteConversation(id: Int) async {
-        let contextID = conversationRequestID
-        do {
-            try await APIClient.Chat.deleteConversation(conversationId: id)
-        } catch {
-            if conversationRequestID == contextID { lastError = error.localizedDescription }
-            return
-        }
-        if conversation.id == id { startNewChat() }
-        await fetchAllConversations()
-    }
-
     func fetchConversation(id: Int) async {
         guard let selected = conversationList.conversations.first(where: { $0.id == id }) else {
             lastError = "This conversation is no longer available."
@@ -193,6 +300,8 @@ final class ChatViewModel {
         }
         let requestID = UUID()
         conversationRequestID = requestID
+        isLoadingOlder = false
+        isRefreshingTimeline = false
         let pendingConversation = conversation
         isSending = true
         isAwaitingResponse = true
@@ -219,6 +328,15 @@ final class ChatViewModel {
                 // The user can navigate while an old request is still finishing.
                 guard conversationRequestID == requestID, !Task.isCancelled else { return }
                 switch event {
+                case .accepted(let saved):
+                    if conversation.id != saved.conversationId {
+                        conversation = Conversation(conversationId: saved.conversationId, title: "Max")
+                    }
+                    if let index = messages.firstIndex(where: { $0.id == userMessage.id }) {
+                        messages[index] = saved
+                    }
+                    lastSubmittedMessageID = saved.id
+                    loadedSelectedHistory = true
                 case .conversation(let conversationID):
                     guard pendingConversation.isNew else { continue }
                     conversation = Conversation(conversationId: conversationID)

@@ -4,8 +4,10 @@ import Testing
 
 struct ChatTransportTests {
     @Test func serverDefaultsToLocalAndPreservesCustomConnections() {
-        #expect(TrialConnection.resolvedServer(nil) == "http://127.0.0.1:5000")
-        #expect(TrialConnection.resolvedServer("https://riddlist.pythonanywhere.com/") == "http://127.0.0.1:5000")
+        #expect(TrialConnection.resolvedServer(nil) == "http://127.0.0.1:8000")
+        #expect(TrialConnection.resolvedServer("https://riddlist.pythonanywhere.com/") == "http://127.0.0.1:8000")
+        #expect(TrialConnection.resolvedServer("http://127.0.0.1:5000/") == TrialConnection.localServer)
+        #expect(TrialConnection.resolvedServer("http://localhost:5000") == TrialConnection.localServer)
         #expect(TrialConnection.resolvedServer("https://max.example.com") == "https://max.example.com")
     }
 
@@ -39,6 +41,20 @@ struct ChatTransportTests {
         #expect(message.conversationId == 42)
         #expect(message.content == "Hello")
         #expect(message.form == nil)
+    }
+
+    @Test func conversationEventCarriesSavedUserMetadata() throws {
+        let event = try APIClient.Chat.decodeStreamEvent(name: "conversation", payload: #"""
+        {"conversation_id":42,"message":{"conversation_id":42,"id":101,"role":"user","content":"Same","created_at":"2030-01-07T10:00:00.123456+00:00","source":"telegram"}}
+        """#)
+        guard case .accepted(let message) = event else {
+            Issue.record("Expected the persisted user row")
+            return
+        }
+        #expect(message.id == 101)
+        #expect(message.source == "telegram")
+        let parsed = try #require(message.timestamp)
+        #expect(abs(parsed.timeIntervalSince1970 - 1_894_010_400.123456) < 0.001)
     }
 
     @Test func eventFormDecodesFromCompletionAndEncodesClearedFields() throws {

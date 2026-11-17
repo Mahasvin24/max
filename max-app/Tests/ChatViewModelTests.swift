@@ -41,6 +41,66 @@ struct ChatViewModelTests {
         await task.value
     }
 
+    @Test func startupAccessErrorOffersRecoveryAndRetryClearsIt() async {
+        let conversation = Conversation(conversationId: 42, title: "Max")
+        var attempts = 0
+        let model = ChatViewModel(
+            loadConversationList: { ConversationList(conversations: [conversation], count: 1) },
+            loadPage: { _, _ in
+                attempts += 1
+                if attempts == 1 { throw APIError.requestFailed(statusCode: 403, message: nil) }
+                return []
+            }
+        )
+        await model.openTimeline()
+        #expect(!model.timelineLoaded)
+        #expect(model.connectionIssue?.detail.contains("API token") == true)
+        #expect(model.lastError == nil)
+
+        await model.openTimeline()
+        #expect(model.timelineLoaded)
+        #expect(model.connectionIssue == nil)
+    }
+
+    @Test func sharedTimelinePagesOlderRowsAndReconcilesRepeatedTextByID() async throws {
+        let source = TestStream()
+        let conversation = Conversation(conversationId: 42, title: "Max")
+        func row(_ id: Int, _ content: String = "Same", role: String = "user") -> MessageResponse {
+            MessageResponse(conversationId: 42, id: id, role: role, content: content, createdAt: "")
+        }
+        var requests: [(Int?, Int?)] = []
+        let model = ChatViewModel(
+            loadConversationList: { ConversationList(conversations: [conversation], count: 1) },
+            streamMessage: { _, _ in source.stream },
+            loadPage: { before, after in
+                requests.append((before, after))
+                if before != nil { return [row(1)] }
+                if after != nil { return [row(52), row(53), row(54, "Reply", role: "assistant")] }
+                return (2...51).map { row($0) }
+            })
+        await model.openTimeline()
+        #expect(model.messages.map(\.id) == Array(2...51))
+        #expect(model.hasOlderMessages)
+        let loaded = await model.loadOlderMessages()
+        #expect(loaded)
+        #expect(!model.hasOlderMessages)
+        #expect(requests[1].0 == 2)
+
+        let turn = Task { await model.sendMessage(text: "Same") }
+        try await eventually { model.isAwaitingResponse }
+        source.continuation.yield(.accepted(row(53)))
+        source.continuation.yield(.chunk("Reply"))
+        source.continuation.yield(.done(row(54, "Reply", role: "assistant")))
+        source.continuation.finish()
+        await turn.value
+        #expect(model.lastSubmittedMessageID == 53)
+        #expect(model.messages.suffix(2).map(\.id) == [53, 54])
+
+        await model.refreshTimeline()
+        #expect(requests[2].1 == 51)
+        #expect(model.messages.map(\.id) == Array(1...54))
+    }
+
     @Test func emptyMessagesDoNotStartRequests() async {
         let source = TestStream()
         let model = model(source)

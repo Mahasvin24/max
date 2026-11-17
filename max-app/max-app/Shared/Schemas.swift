@@ -118,6 +118,23 @@ nonisolated struct MessageResponse: Decodable, Identifiable {
     var content: String
     var createdAt: String
     var form: ChatForm? = nil
+    var source: String? = nil
+
+    var timestamp: Date? {
+        guard !createdAt.isEmpty else { return nil }
+        return (try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(createdAt))
+            ?? (try? Date.ISO8601FormatStyle().parse(createdAt))
+    }
+
+    var speaker: String { isFromUser ? "You" : "Max" }
+
+    func dayHeading(after previous: MessageResponse?) -> Date? {
+        guard let timestamp else { return nil }
+        if let earlier = previous?.timestamp, Calendar.current.isDate(timestamp, inSameDayAs: earlier) {
+            return nil
+        }
+        return timestamp
+    }
 
     /// Views branch on this instead of comparing the raw `role` string in several places.
     var isFromUser: Bool { role == "user" }

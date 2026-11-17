@@ -9,17 +9,16 @@ import AppKit
 struct ComposerView: View {
     @Binding var text: String
     var isSending = false
-    var isLoading = false
     var isFocused: FocusState<Bool>.Binding
     var onSend: () -> Void
 
     private var canSend: Bool {
-        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isSending && !isLoading
+        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isSending
     }
 
     var body: some View {
-        SurfacePanel(cornerRadius: AppRadius.composer) {
-            VStack(alignment: .leading, spacing: AppSpacing.s) {
+        SurfacePanel(cornerRadius: 16) {
+            HStack(alignment: .bottom, spacing: 12) {
                 TextField("Message Max", text: $text, axis: .vertical)
                     .textFieldStyle(.plain)
                     .font(AppFont.message)
@@ -36,21 +35,13 @@ struct ComposerView: View {
                             onSend()
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                    .frame(minHeight: 32, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
 
-                HStack(spacing: AppSpacing.m) {
-                    Button("Add attachment", systemImage: "plus") {}
-                        .disabled(true).help("Attachments — not available yet")
-                    Spacer()
-                    Button("Voice input", systemImage: "mic") {}
-                        .disabled(true).help("Voice input — not available yet")
-                    sendButton
-                }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.icon)
+                sendButton
             }
-            .padding(.horizontal, AppSpacing.xl)
-            .padding(.vertical, AppSpacing.l)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
         }
     }
 

@@ -1,4 +1,3 @@
-// Provenance: HAND-BUILT. Built from: ScrollViewReader, ScrollView, LazyVStack.
 import SwiftUI
 
 struct MessageListView: View {
@@ -6,114 +5,112 @@ struct MessageListView: View {
     var model: ChatViewModel?
     var lastSubmittedMessageID: Int?
     var isAwaitingResponse = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var followsLatest = true
-    @State private var currentTurnHeight: CGFloat = 0
-    @State private var firstMessageHasSettled = false
-
-    private var currentTurnIndex: Int? {
-        guard let lastSubmittedMessageID else { return nil }
-        return messages.firstIndex { $0.id == lastSubmittedMessageID && $0.isFromUser }
-    }
+    @State private var topMetrics = TimelineScrollMetrics()
+    @State private var beforePrepend: TimelineScrollMetrics?
+    @State private var position = ScrollPosition(edge: .bottom)
 
     var body: some View {
-        GeometryReader { viewport in
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: AppSpacing.xxl) {
-                        if let currentTurnIndex, let userID = lastSubmittedMessageID {
-                            ForEach(messages.prefix(currentTurnIndex)) { message in
-                                messageRow(message)
-                            }
-                            VStack(alignment: .leading, spacing: AppSpacing.xxl) {
-                                ForEach(messages[currentTurnIndex...]) { message in
-                                    if currentTurnIndex == 0 && message.id == userID {
-                                        messageRow(message)
-                                            .offset(y: firstMessageHasSettled || reduceMotion ? 0
-                                                : max(0, viewport.size.height - 120))
-                                    } else {
-                                        messageRow(message)
-                                            .opacity(firstMessageHasSettled || currentTurnIndex > 0 || reduceMotion ? 1 : 0)
-                                    }
-                                }
-                                if isAwaitingResponse {
-                                    ThinkingIndicator()
-                                        .opacity(firstMessageHasSettled || currentTurnIndex > 0 || reduceMotion ? 1 : 0)
-                                }
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.top, AppSpacing.l)
-                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _, height in
-                                currentTurnHeight = height
-                            }
-                            .id(userID)
-
-                            // Leave room below a short reply so the new turn can sit at the top.
-                            Color.clear.frame(height: max(0, viewport.size.height - currentTurnHeight
-                                - AppSpacing.xxl * 2 - AppSpacing.l - 1))
-                        } else {
-                            ForEach(messages) { message in messageRow(message) }
-                            if isAwaitingResponse { ThinkingIndicator() }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                if let model, model.hasOlderMessages {
+                    Button {
+                        beforePrepend = topMetrics
+                        Task {
+                            if !(await model.loadOlderMessages()) { beforePrepend = nil }
                         }
-                        Color.clear.frame(height: 1).id("latest-message")
+                    } label: {
+                        Label("Load older messages", systemImage: "arrow.up")
+                            .font(AppFont.chatCaption)
                     }
-                    .frame(maxWidth: AppSpacing.readableWidth, alignment: .leading)
-                    .frame(maxWidth: .infinity, alignment: .top)
-                    .padding(.horizontal, AppSpacing.xl)
-                    .padding(.top, AppSpacing.xxl)
-                    .padding(.bottom, AppSpacing.l)
+                    .buttonStyle(.link)
+                    .disabled(model.isLoadingOlder || model.isSending)
                 }
-                .onScrollGeometryChange(for: Bool.self) { geometry in
-                    geometry.contentSize.height - geometry.contentOffset.y - geometry.containerSize.height < 80
-                } action: { _, nearBottom in
-                    followsLatest = nearBottom
-                }
-                .onChange(of: messages.count) { _, _ in
-                    guard messages.last?.id != lastSubmittedMessageID else { return }
-                    if followsLatest { proxy.scrollTo("latest-message", anchor: .bottom) }
-                }
-                .onChange(of: messages.last?.content) { _, _ in
-                    if followsLatest { proxy.scrollTo("latest-message", anchor: .bottom) }
-                }
-                .task(id: lastSubmittedMessageID) {
-                    guard let userID = lastSubmittedMessageID else {
-                        currentTurnHeight = 0
-                        return
-                    }
-                    currentTurnHeight = 0
-                    followsLatest = true
-                    await Task.yield()
-                    if reduceMotion {
-                        firstMessageHasSettled = true
-                        proxy.scrollTo(userID, anchor: .top)
-                    } else if currentTurnIndex == 0 {
-                        proxy.scrollTo(userID, anchor: .top)
-                        withAnimation(.easeInOut(duration: 0.4)) {
-                            firstMessageHasSettled = true
+                ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
+                    if let date = message.dayHeading(after: index > 0 ? messages[index - 1] : nil) {
+                        HStack(spacing: 12) {
+                            Text(date, format: .dateTime.weekday(.abbreviated).month(.abbreviated).day().year())
+                                .font(AppFont.chatCaption)
+                                .foregroundStyle(Color.textSecondary)
+                                .accessibilityAddTraits(.isHeader)
+                            Rectangle().fill(Color.borderSubtle).frame(height: 1)
                         }
-                    } else {
-                        firstMessageHasSettled = true
-                        withAnimation(.easeInOut(duration: 0.4)) {
-                            proxy.scrollTo(userID, anchor: .top)
-                        }
+                        .padding(.top, index == 0 ? 0 : 4)
                     }
+                    messageRow(message)
+                }
+                if isAwaitingResponse {
+                    ThinkingIndicator()
                 }
             }
+            .frame(maxWidth: ChatScreen.contentWidth, alignment: .leading)
+            .padding(.horizontal, AppSpacing.xl)
+            .padding(.vertical, 20)
+            .frame(maxWidth: .infinity, alignment: .top)
+        }
+        .scrollPosition($position)
+        .onChange(of: lastSubmittedMessageID) { _, id in
+            if id != nil {
+                followsLatest = true
+                position.scrollTo(edge: .bottom)
+            }
+        }
+        .onChange(of: messages.last?.id) { _, _ in
+            if followsLatest { position.scrollTo(edge: .bottom) }
+        }
+        .onChange(of: messages.last?.content) { _, _ in
+            if followsLatest { position.scrollTo(edge: .bottom) }
+        }
+        .onScrollGeometryChange(for: Bool.self) { geometry in
+            geometry.contentSize.height - geometry.visibleRect.maxY < 80
+        } action: { _, nearBottom in followsLatest = nearBottom }
+        .onScrollGeometryChange(for: TimelineScrollMetrics.self) { geometry in
+            TimelineScrollMetrics(contentHeight: geometry.contentSize.height,
+                                  offset: max(0, geometry.contentOffset.y + geometry.contentInsets.top))
+        } action: { _, metrics in
+            if let previous = beforePrepend, metrics.contentHeight > previous.contentHeight {
+                position.scrollTo(y: previous.offset + metrics.contentHeight - previous.contentHeight)
+                beforePrepend = nil
+            }
+            if metrics.offset < 150 { topMetrics = metrics }
         }
     }
 
-    @ViewBuilder
     private func messageRow(_ message: MessageResponse) -> some View {
-        VStack(alignment: .leading, spacing: AppSpacing.m) {
-            if message.isFromUser {
-                UserMessageView(content: message.content)
-            } else if !message.content.isEmpty {
-                AssistantMessageView(content: message.content)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                if !message.isFromUser {
+                    LogoMark(size: 13).accessibilityHidden(true)
+                }
+                Text(message.speaker)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(Color.textPrimary)
+                if message.source == "telegram" { Text("Telegram") }
+                if let timestamp = message.timestamp {
+                    Text(timestamp, format: .dateTime.hour().minute())
+                }
             }
+            .font(AppFont.chatCaption)
+            .foregroundStyle(Color.textSecondary)
+
+            if !message.content.isEmpty {
+                if message.isFromUser {
+                    Text(message.content)
+                        .messageTextStyle()
+                        .textSelection(.enabled)
+                } else {
+                    AssistantMessageView(content: message.content)
+                }
+            }
+
             if let form = message.form, ChatFormCard.supports(form.kind), let model {
                 ChatFormCard(form: form, model: model)
             }
         }
+        .padding(.horizontal, message.isFromUser ? 14 : 0)
+        .padding(.vertical, message.isFromUser ? 10 : 0)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(message.isFromUser ? Color.bubbleUser : Color.clear, in: .rect(cornerRadius: 12))
     }
 }
 
