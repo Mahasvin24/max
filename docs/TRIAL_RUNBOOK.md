@@ -12,22 +12,29 @@ Configure a Google OAuth web client with the exact HTTPS callback from the env f
 ## Rehearse and cut over
 
 1. Stop the old scheduler before exporting the final database. Use the SQLite backup API or `sqlite3 OLD_DB ".backup '/secure/path/max-backup.sqlite3'"`. Keep a copy independent of the Droplet. Backups contain personal data and may include the Google refresh token.
-2. Test the new backend with a disposable copy of the old database. Start just the Flask app with `MAX_DATABASE` pointed at the copy. Check `PRAGMA integrity_check`, existing chats, goals/tasks, and routines. Keep the rehearsal scheduler and bridge off.
+2. Test the new backend with a disposable copy of the old database. Start just the Flask app with `MAX_DATABASE` pointed at the copy. Check `PRAGMA integrity_check`, the shared chat, goals/tasks, and routines. Keep the rehearsal scheduler and bridge off.
 3. With the new services stopped, install the final copy at `MAX_DATABASE` and give `max` ownership. Start the web service and check `/health` and authenticated `/trial/status`. Start one worker and then the bridge. Enable the three units after verification. Set the Droplet’s server URL in **Settings → Integrations** on Mac and iPhone.
 4. In Xcode open the shared `MaxPhone` scheme, select your Personal Team and a unique bundle identifier if required, and build to the phone. Reinstall when free signing expires. Open Calendar and grant Always Location for attendance. Telegram handles background conversational delivery.
 
 For rollback, stop the three new units before restarting the old worker. Export the current database before restoring anything. Preserve new trial data for reconciliation if reverting to the pre-cutover snapshot. Restore into a stopped service and verify integrity before restarting. Before bringing a restored worker online, expire obsolete queued outreach. Treat restored in-flight sends as uncertain and verify any recently submitted messages in Telegram before retrying.
 
+## Upgrade to the shared timeline
+
+1. Rehearse startup against a disposable SQLite backup with the worker and bridge off. Check `PRAGMA integrity_check` and `PRAGMA foreign_key_check`. Verify that app and Telegram history appear under one conversation and that message IDs and timestamps match the backup.
+2. Stop `max-telegram`, `max-worker`, and `max-web` before upgrading the live database. Back up the SQLite file configured by `MAX_DATABASE` using SQLite's backup command. Keep the backup private. Install the same release for all three services.
+3. Start `max-web` first and check `/health` and authenticated `GET /messages?limit=50`. If startup reports multiple submitting calendar forms, use the previous release to reconcile those submissions and repeat the backup before retrying. Start `max-worker` and `max-telegram` after the web check passes.
+4. Rebuild both apps. Send one message in an app and one in Telegram. Check all four messages on Mac and iPhone, and confirm that the Telegram reply was delivered once. Scroll back and verify that an older message keeps its timestamp. Open and submit a form from the timeline.
+
 ## Verify the live trial
 
 - Check `/trial/status` for Calendar sync age, Telegram heartbeat, uncertain sends, and model token totals. Inspect the units with `systemctl status` and `journalctl -u max-web -u max-worker -u max-telegram`.
-- Confirm a plan in one app, then open the other app and inspect the same plan and schedule. With the Mac off, receive a scheduled Telegram message and reply with an outcome. Verify it in Progress and ask about it in a separate chat.
+- Confirm a plan in one app, then open the other app and inspect the same plan and schedule. With the Mac off, receive a scheduled Telegram message and reply with an outcome. Verify it in Progress and ask about it in the shared chat.
 - Use a timed calendar event with a resolvable address for the attendance test. Open the iPhone app beforehand so it can register the venue. Visit while it is backgrounded, try an offline arrival and later upload, and verify that a missed signal stays unknown. Verify that a manual correction wins.
 - Exercise an expired Google grant, bridge disconnect, and model outage before relying on the trial. Review recovery and recorded token usage after the test.
 
 ## Run a local rehearsal
 
-Set `MAX_DATABASE` to a new file in a temporary directory and use the backend virtual environment. With model credentials configured, run `cd backend && .venv/bin/flask --app wsgi run` and launch `max-app` from Xcode. Max defaults to `http://127.0.0.1:5000`. Start a separate `routine_worker.py` process with the same environment to exercise scheduled actions. Use a fixture calendar or an explicitly connected test calendar. A physical iPhone needs a reachable HTTPS endpoint configured in **Settings → Integrations**.
+Set `MAX_DATABASE` to a new file in a temporary directory and use the backend virtual environment. With model credentials configured, run `cd backend && .venv/bin/flask --app wsgi run --port 8000` and launch `max-app` from Xcode. Max defaults to `http://127.0.0.1:8000`. Start a separate `routine_worker.py` process with the same environment to exercise scheduled actions. Use a fixture calendar or an explicitly connected test calendar. A physical iPhone needs a reachable HTTPS endpoint configured in **Settings → Integrations**.
 
 Set review times and delivery in chat, for example “Send check-ins in the app, start morning planning at 8 AM, and schedule the weekly review for Sunday at 5 PM.” Set a routine baseline by naming the habit and its agreed percentage. For plan agreement in chat, Max supplies the plan ID and exact revision in the confirmation phrase. The Plans view shows that revision before its Confirm action.
 
@@ -83,7 +90,7 @@ phone interface without installing the Max iPhone app.
 
 ## Update the existing Droplet
 
-Commit the backend changes on your Mac, then run:
+For the shared timeline release, follow the [migration steps](#upgrade-to-the-shared-timeline) before using this script. Commit the backend changes on your Mac, then run:
 
 ```bash
 ./deploy/update-droplet.sh root@max.mahasvin.dev

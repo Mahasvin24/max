@@ -85,8 +85,8 @@ not a complete measure of progress toward every goal.
 | Events | Read Google Calendar, prepare and remind appropriately, follow up, and add actual events |
 | Planning calendar | Show task time blocks alongside relevant events inside Max |
 | Proactivity | Choose future wakes, perform fallback checks, and initiate purposeful conversations |
-| Memory | Strong detailed recall over the past 24 hours and maintained long-term understanding |
-| Communication | Separate WhatsApp and app conversations with shared understanding |
+| Memory | Bounded recent context from the past 48 hours and maintained long-term recall |
+| Communication | One continuous timeline shared by macOS, iPhone, and Telegram |
 | Phone | Full core product interface plus local location-based attendance classification |
 | Mac | Full core product interface plus existing desktop screen-time/break functionality |
 
@@ -218,36 +218,26 @@ minimal source metadata belong in Parts 3 and 6.
 
 ### 1.9 Memory and continuity
 
-The memory requirement is strong recall of details from the past 24 hours plus
-useful, maintained long-term recall. **Twenty-four hours is not a deletion TTL.**
+Mac, iPhone, and Telegram share one chronological conversation. The transcript
+keeps original messages with stable IDs, timestamps, and source metadata. Telegram
+replies are delivered to Telegram and are visible in both apps. Published
+proactive messages appear in the same timeline.
 
-The proposed structure, to be detailed in Part 3, is:
+Foreground replies use full messages from the past 48 hours, with a 24 KiB
+budget for prior history. Older user statements are searchable on demand. Max
+consolidates useful, explicitly stated facts into source-backed long-term memory.
+Corrections and forgetting suppress model recall while preserving the transcript.
+Goals, tasks, plans, and schedules remain the authoritative records of those items.
 
-- Recent conversational evidence that can be retrieved accurately.
-- Durable records of goals, tasks, plans, commitments, preferences, and relevant facts.
-- Outcome history and derived trends, rather than unsupported impressions.
-- Searchable older conversations and source references while retained.
-- Consolidation and correction so current understanding does not remain stale.
-
-Older conversations may eventually be deleted after useful information is
-extracted. The user prefers retaining original messages when storage permits.
-No exact retention duration or storage-triggered cleanup policy is approved yet.
-Consolidation must not be confused with immediate source deletion.
-
-WhatsApp and app conversations have **separate transcripts but shared
-understanding**. A goal or commitment discussed in one must be available in the
-other. Transcript cloning is not required. Different interfaces must not feel
-like different personal assistants.
-
-Memory focuses on school, work, routines, goals, and productivity. Broad
-health/relationship coaching was not selected as the product's memory scope.
+Memory focuses on school, work, routines, goals, and productivity. Max uses brief,
+plain replies for everyday chat, carries standing communication preferences
+across surfaces, and asks a follow-up when the answer would move the exchange forward.
 
 ### 1.10 Interfaces and calendar responsibilities
 
-WhatsApp uses **Baileys**, with a **separate number and contact for Max**. The
-official Business Cloud API/template approach was superseded by this decision.
-The user selected this after research into OpenClaw's linked-device approach.
-That decision does not imply adopting the rest of OpenClaw.
+Telegram is the only external messaging integration. The private bot delivers
+the same assistant's replies and notifications. Retired WhatsApp history is
+excluded from the shared timeline and model recall.
 
 The macOS and iPhone apps should expose the core product: chat, routines, goals,
 tasks, planning/calendar views, and progress. The iPhone additionally handles
@@ -275,11 +265,10 @@ provisioning. Paid Apple Developer membership is deferred until the product
 proves useful enough. Weekly rebuilds are an accepted trial inconvenience.
 
 Research constraint: free Apple signing supports background modes but not APNs
-remote push capability. The trial can use WhatsApp for background conversational
+remote push capability. The trial uses Telegram for background conversational
 delivery, foreground app synchronization, and locally scheduled notifications
 where appropriate. Do not promise that newly generated server messages can
-reliably push into the suspended Max app under free signing. This constraint
-does not merge WhatsApp and app transcripts.
+reliably push into the suspended Max app under free signing. The apps refresh the shared timeline when active.
 
 For a model outage or exhausted quota, the user accepted a failure notification
 and the recommendation to keep delivering already-agreed reminders when they
@@ -299,7 +288,7 @@ Lack of a signal remains unknown, consistent with the attendance decision.
 - Persistent bedtime reminder escalation.
 - Automatically rewriting goals or moving/removing external events.
 - Publishing task work blocks into Google Calendar.
-- Required WhatsApp/app transcript mirroring.
+- WhatsApp integration.
 - A phone equivalent of the desktop screen-time/break feature.
 - Paid Apple membership as an initial trial prerequisite.
 - Replacing Max wholesale with OpenClaw.
@@ -310,7 +299,7 @@ Lack of a signal remains unknown, consistent with the attendance decision.
 - Planning states, agreement detection, and whether LangGraph is justified.
 - Exact wake arbitration, reminder exceptions, topic expiry, and delivery routing.
 - Google Calendar write safeguards and synchronization behavior.
-- Baileys pairing, reconnection, delivery records, and separate-number setup.
+- Telegram pairing, reconnection, and delivery records.
 - Location matching and event arrival rules, with positive-only attendance inference.
 - Long-term retrieval quality, consolidation, correction, and source retention policy.
 - App navigation, cross-platform sharing, and offline editing behavior.
@@ -322,10 +311,6 @@ Lack of a signal remains unknown, consistent with the attendance decision.
 These are source notes, not a substitute for the detailed integration designs.
 Recheck changeable platform constraints before implementation.
 
-- [OpenClaw WhatsApp integration](https://docs.openclaw.ai/channels/whatsapp):
-  linked-device operation, deployment patterns, and runtime considerations.
-- [Baileys](https://github.com/WhiskeySockets/Baileys): underlying WhatsApp Web
-  library; an unofficial integration rather than the Business Cloud API.
 - [Apple geographic monitoring](https://developer.apple.com/documentation/corelocation/monitoring-the-user-s-proximity-to-geographic-regions)
   and [background location](https://developer.apple.com/documentation/corelocation/handling-location-updates-in-the-background):
   event-driven phone sensing and lifecycle limits.
