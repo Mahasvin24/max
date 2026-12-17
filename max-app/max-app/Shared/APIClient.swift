@@ -41,22 +41,7 @@ nonisolated struct APIClient {
     // MARK: - Namespace: Chat (backend/routers/chat.py)
 
     enum Chat {
-        private static let conversationsPath = "/conversations"
         private static let messagesPath = "/messages"
-
-        private static func conversationId(_ id: Int) -> [URLQueryItem] {
-            [URLQueryItem(name: "conversation_id", value: String(id))]
-        }
-
-        /// `GET /conversations` — every conversation, newest first.
-        static func allConversations() async throws -> ConversationList {
-            try await APIClient.request(.get, conversationsPath)
-        }
-
-        /// `GET /messages?conversation_id=` — the messages of one conversation.
-        static func messages(conversationId id: Int) async throws -> [MessageResponse] {
-            try await APIClient.request(.get, messagesPath, query: conversationId(id))
-        }
 
         static func page(before: Int?, after: Int?) async throws -> [MessageResponse] {
             var query = [URLQueryItem(name: "limit", value: "50")]
@@ -69,15 +54,9 @@ nonisolated struct APIClient {
         /// the selected conversation, another slice of assistant text, or the
         /// final saved message once the full reply is known.
         enum StreamEvent {
-            case conversation(Int)
             case accepted(MessageResponse)
             case chunk(String)
             case done(MessageResponse)
-        }
-
-        private struct ConversationSelection: Decodable {
-            var conversationId: Int
-            var message: MessageResponse?
         }
 
         private struct StreamFailure: Decodable {
@@ -86,7 +65,7 @@ nonisolated struct APIClient {
 
         /// Error events terminate the request; they are never assistant text or a successful reply.
         static func decodeStreamEvent(name: String?, payload: String) throws -> StreamEvent {
-            guard name == "conversation" || name == "done" || name == "error" else {
+            guard name == "accepted" || name == "done" || name == "error" else {
                 return .chunk(payload)
             }
             let data = Data(payload.utf8)
@@ -99,27 +78,19 @@ nonisolated struct APIClient {
                 throw APIError.agentResponseFailed(failure.message)
             }
             do {
-                if name == "conversation" {
-                    let selection = try decoder.decode(ConversationSelection.self, from: data)
-                    if let message = selection.message { return .accepted(message) }
-                    return .conversation(selection.conversationId)
-                }
+                if name == "accepted" { return .accepted(try decoder.decode(MessageResponse.self, from: data)) }
                 return .done(try decoder.decode(MessageResponse.self, from: data))
             } catch {
                 throw APIError.decodingFailed(underlyingError: error)
             }
         }
 
-        static func updateForm(conversationID: Int, input: ChatFormInput, discard: Bool) async throws -> ChatForm {
+        static func updateForm(input: ChatFormInput, discard: Bool) async throws -> ChatForm {
             let action = discard ? "discard" : "submit"
-            return try await APIClient.request(.post, "/conversations/\(conversationID)/forms/\(action)", body: input)
+            return try await APIClient.request(.post, "/chat/forms/\(action)", body: input)
         }
 
-        static func streamMessage(conversation: Conversation, content: String) -> AsyncThrowingStream<StreamEvent, Error> {
-            streamMessage(conversation: conversation, content: content, formDraft: nil)
-        }
-
-        static func streamMessage(conversation: Conversation, content: String, formDraft: ChatFormInput?) -> AsyncThrowingStream<StreamEvent, Error> {
+        static func streamMessage(content: String, formDraft: ChatFormInput? = nil) -> AsyncThrowingStream<StreamEvent, Error> {
             AsyncThrowingStream { continuation in
                 let task = Task {
                     do {
@@ -127,14 +98,14 @@ nonisolated struct APIClient {
                             throw APIError.invalidURL
                         }
                         var req = URLRequest(url: url)
-                        TrialConnection.authorize(&req)
+                        try await APIClient.authorize(&req)
                         req.httpMethod = APIClient.Method.post.rawValue
                         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
                         let encoder = JSONEncoder()
                         encoder.keyEncodingStrategy = .convertToSnakeCase
                         do {
-                            req.httpBody = try encoder.encode(Message(conversation: conversation, content: content,
+                            req.httpBody = try encoder.encode(Message(content: content,
                                                                      supportsForms: true, formDraft: formDraft))
                         } catch {
                             throw APIError.encodingFailed(underlyingError: error)
@@ -224,6 +195,47 @@ nonisolated struct APIClient {
         }
     }
 
+    private actor GenerationCache {
+        private var values: [String: String] = [:]
+        private var epoch = 0
+
+        func value(for base: String) async throws -> String {
+            if let value = values[base] { return value }
+            let requestEpoch = epoch
+            guard let url = URL(string: base + "/system") else { throw APIError.invalidURL }
+            var req = URLRequest(url: url)
+            TrialConnection.authorize(&req)
+            let (data, response) = try await URLSession.shared.data(for: req)
+            guard let result = response as? HTTPURLResponse, result.statusCode == 200 else {
+                throw APIError.requestFailed(statusCode: (response as? HTTPURLResponse)?.statusCode ?? -1,
+                                             message: nil)
+            }
+            let identity = try JSONDecoder().decode(SystemIdentity.self, from: data)
+            guard requestEpoch == epoch else { throw APIError.connectionFailed }
+            if let existing = values[base] { return existing }
+            values[base] = identity.generation
+            return identity.generation
+        }
+
+        func reset() {
+            epoch += 1
+            values.removeAll()
+        }
+    }
+
+    private nonisolated struct SystemIdentity: Decodable { let generation: String }
+    private static let generationCache = GenerationCache()
+
+    static func reconnect() async { await generationCache.reset() }
+
+    private static func authorize(_ request: inout URLRequest) async throws {
+        TrialConnection.authorize(&request)
+        let base = Constants.API.baseURL
+        let generation = try await generationCache.value(for: base)
+        guard base == Constants.API.baseURL else { throw APIError.connectionFailed }
+        request.setValue(generation, forHTTPHeaderField: "X-Max-Generation")
+    }
+
     // MARK: - Transport
 
     enum Method: String {
@@ -251,7 +263,11 @@ nonisolated struct APIClient {
 
         // request
         var req = URLRequest(url: url)
-        TrialConnection.authorize(&req)
+        if path == "/system" || path == "/health" {
+            TrialConnection.authorize(&req)
+        } else {
+            try await authorize(&req)
+        }
         req.httpMethod = method.rawValue
         if let body {
             let encoder = JSONEncoder()

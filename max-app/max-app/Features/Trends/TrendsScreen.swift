@@ -4,7 +4,6 @@ import SwiftUI
 struct TrendsScreen: View {
     private struct Filters: Equatable {
         var days = 30
-        var habitID: Int?
         var goalID: Int?
     }
 
@@ -14,7 +13,6 @@ struct TrendsScreen: View {
     @State private var report: TrendsReport?
     @State private var failure: String?
     @State private var loading = true
-    @State private var selectedDay: String?
     @State private var selectedWeek: String?
     @State private var requestID = UUID()
 
@@ -67,10 +65,6 @@ struct TrendsScreen: View {
         }
         if loading { ProgressView(report == nil ? "Loading trends" : "Refreshing trends") }
         if let report {
-            #if os(macOS)
-            overview(report)
-            #endif
-            routineSection(report)
             taskSection(report)
             if let insights = report.taskInsights { taskInsights(insights) }
         }
@@ -85,111 +79,6 @@ struct TrendsScreen: View {
         #else
         Section(title, content: content)
         #endif
-    }
-
-    #if os(macOS)
-    private func overview(_ report: TrendsReport) -> some View {
-        WorkspaceSection(title: "At a glance") {
-            HStack(alignment: .top, spacing: AppSpacing.xl) {
-                VStack(alignment: .leading, spacing: AppSpacing.xs) {
-                    Text(report.habit.map { "\($0.name) adherence" } ?? "Routine adherence")
-                        .font(AppFont.caption)
-                        .foregroundStyle(Color.textSecondary)
-                    if report.recorded > 0 {
-                        let rate = Double(report.completed) / Double(report.recorded)
-                        Text(rate.formatted(.percent.precision(.fractionLength(0...1))))
-                            .font(AppFont.workspaceTitle.monospacedDigit())
-                    } else {
-                        Text("No recorded outcomes").font(AppFont.workspaceSection)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                VStack(alignment: .leading, spacing: AppSpacing.xs) {
-                    Text(activityScope(report))
-                        .font(AppFont.caption)
-                        .foregroundStyle(Color.textSecondary)
-                    Text(report.weeks.reduce(0) { $0 + $1.completions }.formatted())
-                        .font(AppFont.workspaceSection.monospacedDigit())
-                    Text("Task completions")
-                        .font(AppFont.caption)
-                        .foregroundStyle(Color.textSecondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-    }
-
-    private func activityScope(_ report: TrendsReport) -> String {
-        report.goals.first { $0.id == loadedFilters?.goalID }?.title ?? "All goals and standalone tasks"
-    }
-    #endif
-
-    private func routineSection(_ report: TrendsReport) -> some View {
-        trendSection("Routine outcomes") {
-            if report.habits.isEmpty {
-                Text("Routine outcomes will appear after you set up a habit.")
-            } else {
-                Picker("Habit", selection: $filters.habitID) {
-                    Text("Default habit").tag(nil as Int?)
-                    ForEach(report.habits) { habit in
-                        Text(habit.archived == 1 ? "\(habit.name) (archived)" : habit.name).tag(Optional(habit.id))
-                    }
-                }
-                if let habit = report.habit {
-                    Text(habit.name).font(.headline)
-                    #if os(iOS)
-                    if report.recorded > 0 {
-                        let rate = Double(report.completed) / Double(report.recorded)
-                        Text(rate.formatted(.percent.precision(.fractionLength(0...1))))
-                            .font(.title2.monospacedDigit())
-                    } else {
-                        Text("No recorded outcomes in this range").font(.headline)
-                    }
-                    #endif
-                    Text("\(report.completed) completed of \(report.recorded) recorded · \(report.unknown) unknown · \(report.untracked) untracked")
-                        .font(.caption).foregroundStyle(.secondary)
-                    if let baseline = habit.baseline {
-                        Text("Agreed baseline \(baseline)%").font(.caption).foregroundStyle(.secondary)
-                    }
-                    Text("Adherence is completed days divided by completed days plus explicit skips. Unknown and untracked days are excluded.")
-                        .font(.caption).foregroundStyle(.secondary)
-                    let day = report.routineDays.first { $0.day == selectedDay } ?? report.routineDays.last
-                    Chart(report.routineDays) { entry in
-                        BarMark(x: .value("Day", entry.day), y: .value("Outcome", 1), width: .ratio(0.84))
-                            .foregroundStyle(color(entry.outcome))
-                            .opacity(day?.day == entry.day ? 1 : 0.72)
-                            .accessibilityLabel(WorkDate.day(entry.day))
-                            .accessibilityValue(entry.outcome.label)
-                    }
-                    .chartXAxis(.hidden)
-                    .chartYAxis(.hidden)
-                    .chartYScale(domain: 0...1)
-                    .chartXSelection(value: $selectedDay)
-                    .frame(height: 32)
-                    .accessibilityLabel("Daily routine outcomes")
-                    if let day {
-                        Picker("Inspect day", selection: $selectedDay) {
-                            if selectedDay == nil { Text(WorkDate.day(day.day)).tag(nil as String?) }
-                            ForEach(report.routineDays) { item in
-                                Text(WorkDate.day(item.day)).tag(Optional(item.day))
-                            }
-                        }
-                        Label(day.outcome.label, systemImage: outcomeSymbol(day.outcome))
-                        if let time = day.record?.completedAt {
-                            Text("Checked off \(WorkDate.instant(time))").font(.caption).foregroundStyle(.secondary)
-                        } else if day.outcome == .cutoffElapsed, let time = day.record?.cutoffAt {
-                            Text("Cutoff \(WorkDate.instant(time))").font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    HStack(spacing: 12) {
-                        Label("Completed", systemImage: "square.fill").foregroundStyle(.teal)
-                        Label("Skipped", systemImage: "square.fill").foregroundStyle(.orange)
-                        Label("Other outcomes", systemImage: "square").foregroundStyle(.secondary)
-                    }
-                    .font(.caption)
-                }
-            }
-        }
     }
 
     private func taskSection(_ report: TrendsReport) -> some View {
@@ -330,27 +219,6 @@ struct TrendsScreen: View {
             .font(.caption)
     }
 
-    private func outcomeSymbol(_ outcome: TrendsReport.Outcome) -> String {
-        switch outcome {
-        case .completed: "checkmark.circle"
-        case .skipped: "forward.circle"
-        case .cutoffElapsed: "clock"
-        case .untracked: "minus"
-        case .archived: "archivebox"
-        case .unknown, .legacySkip: "questionmark.circle"
-        }
-    }
-
-    private func color(_ outcome: TrendsReport.Outcome) -> Color {
-        switch outcome {
-        case .completed: .teal
-        case .skipped: .orange
-        case .unknown, .cutoffElapsed, .legacySkip: .secondary.opacity(0.55)
-        case .archived: .secondary.opacity(0.3)
-        case .untracked: .secondary.opacity(0.12)
-        }
-    }
-
     private func load() async {
         let requested = filters
         let id = UUID()
@@ -360,11 +228,10 @@ struct TrendsScreen: View {
         defer { if id == requestID { loading = false } }
         do {
             let result = try await APIClient.Trends.report(days: requested.days,
-                habitID: requested.habitID, goalID: requested.goalID)
+                goalID: requested.goalID)
             guard !Task.isCancelled, requested == filters, id == requestID else { return }
             report = result
             loadedFilters = requested
-            if !result.routineDays.contains(where: { $0.day == selectedDay }) { selectedDay = nil }
             if !result.weeks.contains(where: { $0.week == selectedWeek }) { selectedWeek = nil }
         } catch {
             guard !Task.isCancelled, requested == filters, id == requestID else { return }

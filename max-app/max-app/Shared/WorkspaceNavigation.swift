@@ -3,8 +3,8 @@ import Foundation
 import Observation
 
 nonisolated enum WorkspaceDestination: String, CaseIterable {
-    case chat = "Chat", routine = "Routine", goals = "Goals", tasks = "Tasks"
-    case plans = "Plans", calendar = "Calendar", settings = "Settings"
+    case chat = "Chat", goals = "Goals", tasks = "Tasks"
+    case calendar = "Calendar", settings = "Settings"
 }
 
 @MainActor
@@ -17,18 +17,5 @@ final class WorkspaceNavigation {
     func show(_ destination: WorkspaceDestination) {
         self.destination = destination
         if destination == .chat { focusRequest += 1 }
-    }
-
-    func newChat(using model: ChatViewModel) {
-        model.startNewChat()
-        draft = ""
-        show(.chat)
-    }
-
-    func selectConversation(_ id: Int, using model: ChatViewModel) async {
-        show(.chat)
-        guard id != model.conversation.id else { return }
-        draft = ""
-        await model.fetchConversation(id: id)
     }
 }

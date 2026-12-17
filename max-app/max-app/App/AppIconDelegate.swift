@@ -5,6 +5,9 @@ import UserNotifications
 /// notification presentation while Max is in the foreground.
 @MainActor
 final class AppIconDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
+    var openMainWindow: (() -> Void)?
+    private var notifications: Task<Void, Never>?
+
     func applicationWillFinishLaunching(_ notification: Notification) {
         migrateMenuBarItemPositionIfNeeded()
         UNUserNotificationCenter.current().delegate = self
@@ -13,28 +16,26 @@ final class AppIconDelegate: NSObject, NSApplicationDelegate, UNUserNotification
         NSApp.applicationIconImage = image
     }
 
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        notifications = Task { await MaxNotifications.pollWhileRunning() }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) { notifications?.cancel() }
+
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse
     ) async {
-        if response.actionIdentifier == UNNotificationDefaultActionIdentifier || response.actionIdentifier == "routine.night.open",
-           let conversationID = response.notification.request.content.userInfo["conversation_id"] as? Int {
-            await MainActor.run { RoutineStore.shared.requestedConversationID = conversationID }
-        }
-        if response.notification.request.content.categoryIdentifier == "routine.windDown" {
-            if response.actionIdentifier == "routine.night.snooze",
-               let day = response.notification.request.content.userInfo["night_day"] as? String {
-                await RoutineStore.shared.snoozeNight(day)
+        if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
+            await MainActor.run {
+                if let window = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }) {
+                    window.makeKeyAndOrderFront(nil)
+                } else {
+                    openMainWindow?()
+                }
+                NSApp.activate()
+                NotificationCenter.default.post(name: .maxOpenChat, object: nil)
             }
-            return // A start cue never marks habits completed or assumes the user is asleep.
-        }
-        guard response.notification.request.content.categoryIdentifier == "routine",
-              let ids = response.notification.request.content.userInfo["occurrence_ids"] as? [Int],
-              !ids.isEmpty else { return }
-        switch response.actionIdentifier {
-        case "routine.done": await RoutineStore.shared.act(ids, "done")
-        case "routine.snooze": await RoutineStore.shared.act(ids, "snooze")
-        default: break // Dismissing a notification never completes a habit.
         }
     }
 

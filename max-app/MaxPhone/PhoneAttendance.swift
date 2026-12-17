@@ -42,7 +42,7 @@ final class PhoneAttendance: NSObject, CLLocationManagerDelegate {
         for event in events.prefix(40) where venues.count < 20 {
             guard event.kind == "event", event.allDay == false, event.attendance == "unknown",
                   let address = event.location, !address.isEmpty,
-                  let start = RoutineDate.parse(event.startsAt), let end = RoutineDate.parse(event.endsAt) else { continue }
+                  let start = MaxDate.parse(event.startsAt), let end = MaxDate.parse(event.endsAt) else { continue }
             let key = "max:" + event.id
             let request = MKLocalSearch.Request()
             request.naturalLanguageQuery = address

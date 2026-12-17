@@ -3,7 +3,7 @@ import SwiftUI
 struct SettingsScreen: View {
     private enum Section: String, CaseIterable {
         case integrations = "Integrations"
-        case trends = "Trends"
+        case data = "Data"
     }
 
     @State private var section: Section = .integrations
@@ -28,8 +28,8 @@ struct SettingsScreen: View {
             #endif
 
             switch section {
-            case .integrations: TrialScreen(page: .connection)
-            case .trends: TrendsScreen()
+            case .integrations: CalendarScreen(page: .connection)
+            case .data: DataScreen()
             }
         }
     }

@@ -12,7 +12,7 @@ struct ChatTransportTests {
     }
 
     @Test func serverErrorIsThrownInsteadOfRenderedAsAssistantText() throws {
-        let message = "Max couldn't finish this reply. Any routine changes already completed were kept. Please try again."
+        let message = "Max couldn't finish this reply. Any changes already completed were kept. Please try again."
         let data = try JSONSerialization.data(withJSONObject: ["message": message])
         do {
             _ = try APIClient.Chat.decodeStreamEvent(name: "error", payload: String(decoding: data, as: UTF8.self))
@@ -31,9 +31,7 @@ struct ChatTransportTests {
         } catch { Issue.record("Unexpected error: \(error)") }
     }
 
-    @Test func conversationTextAndCompletionKeepTheirExistingWireFormat() throws {
-        let selection = try APIClient.Chat.decodeStreamEvent(name: "conversation", payload: #"{"conversation_id":42}"#)
-        guard case .conversation(42) = selection else { Issue.record("Lost conversation metadata"); return }
+    @Test func streamTextAndCompletionDecode() throws {
         let chunk = try APIClient.Chat.decodeStreamEvent(name: nil, payload: "Hello")
         guard case .chunk("Hello") = chunk else { Issue.record("Lost streamed content"); return }
         let done = try APIClient.Chat.decodeStreamEvent(name: "done", payload: #"{"conversation_id":42,"id":100,"role":"assistant","content":"Hello","created_at":""}"#)
@@ -43,9 +41,9 @@ struct ChatTransportTests {
         #expect(message.form == nil)
     }
 
-    @Test func conversationEventCarriesSavedUserMetadata() throws {
-        let event = try APIClient.Chat.decodeStreamEvent(name: "conversation", payload: #"""
-        {"conversation_id":42,"message":{"conversation_id":42,"id":101,"role":"user","content":"Same","created_at":"2030-01-07T10:00:00.123456+00:00","source":"telegram"}}
+    @Test func acceptedEventCarriesSavedUserMetadata() throws {
+        let event = try APIClient.Chat.decodeStreamEvent(name: "accepted", payload: #"""
+        {"conversation_id":42,"id":101,"role":"user","content":"Same","created_at":"2030-01-07T10:00:00.123456+00:00","source":"telegram"}
         """#)
         guard case .accepted(let message) = event else {
             Issue.record("Expected the persisted user row")

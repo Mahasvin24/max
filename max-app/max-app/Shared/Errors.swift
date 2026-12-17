@@ -45,6 +45,9 @@ nonisolated struct ChatConnectionIssue: Equatable {
         case APIError.requestFailed(statusCode: 401, _), APIError.requestFailed(statusCode: 403, _):
             title = "Max couldn’t open the chat"
             detail = "The server denied access. Check the server address and API token in Settings."
+        case APIError.requestFailed(statusCode: 409, _):
+            title = "Max has a new data store"
+            detail = "Save your connection again in Settings to open the new workspace."
         case APIError.requestFailed(statusCode: 404, _), APIError.requestFailed(statusCode: 422, _),
              APIError.decodingFailed:
             title = "Chat history is unavailable"

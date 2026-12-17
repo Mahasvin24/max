@@ -5,35 +5,28 @@ import Testing
 @MainActor
 struct ChatViewModelTests {
     private func model(_ source: TestStream) -> ChatViewModel {
-        ChatViewModel(conversation: Conversation(conversationId: 42, title: "Test"), streamMessage: { _, _ in
+        ChatViewModel(streamMessage: { _, _ in
             source.callCount += 1
             return source.stream
         })
     }
 
-    @Test func backgroundRefreshLoadsProactiveMessagesWithoutChangingSelection() async {
-        let selected = Conversation(conversationId: 42, title: "Max check-ins")
-        let model = ChatViewModel(conversation: selected,
-            loadConversationList: { ConversationList(conversations: [selected], count: 1) },
-            loadMessages: { id in
-                [MessageResponse(conversationId: id, id: 12, role: "assistant", content: "Time to wind down", createdAt: "")]
-            })
-        await model.refreshInBackground()
-        #expect(model.conversation.id == 42)
-        #expect(model.messages.last?.content == "Time to wind down")
+    @Test func backgroundRefreshLoadsTheSharedTimeline() async {
+        let model = ChatViewModel(loadPage: { _, _ in
+            [MessageResponse(conversationId: 1, id: 12, role: "assistant", content: "Homework reminder", createdAt: "")]
+        })
+        await model.refreshTimeline()
+        #expect(model.messages.last?.content == "Homework reminder")
     }
 
     @Test func backgroundRefreshDoesNotReplaceStreamingMessage() async throws {
         let source = TestStream()
         var loadCount = 0
-        let selected = Conversation(conversationId: 42, title: "Test")
-        let model = ChatViewModel(conversation: selected,
-            loadConversationList: { ConversationList(conversations: [selected], count: 1) },
-            loadMessages: { _ in loadCount += 1; return [] },
+        let model = ChatViewModel(loadPage: { _, _ in loadCount += 1; return [] },
             streamMessage: { _, _ in source.stream })
         let task = Task { await model.sendMessage(text: "Hello") }
         try await eventually { model.isSending }
-        await model.refreshInBackground()
+        await model.refreshTimeline()
         #expect(loadCount == 0)
         #expect(model.messages.first?.content == "Hello")
         source.continuation.yield(.done(response("Hi")))
@@ -42,10 +35,8 @@ struct ChatViewModelTests {
     }
 
     @Test func startupAccessErrorOffersRecoveryAndRetryClearsIt() async {
-        let conversation = Conversation(conversationId: 42, title: "Max")
         var attempts = 0
         let model = ChatViewModel(
-            loadConversationList: { ConversationList(conversations: [conversation], count: 1) },
             loadPage: { _, _ in
                 attempts += 1
                 if attempts == 1 { throw APIError.requestFailed(statusCode: 403, message: nil) }
@@ -64,20 +55,17 @@ struct ChatViewModelTests {
 
     @Test func sharedTimelinePagesOlderRowsAndReconcilesRepeatedTextByID() async throws {
         let source = TestStream()
-        let conversation = Conversation(conversationId: 42, title: "Max")
         func row(_ id: Int, _ content: String = "Same", role: String = "user") -> MessageResponse {
             MessageResponse(conversationId: 42, id: id, role: role, content: content, createdAt: "")
         }
         var requests: [(Int?, Int?)] = []
         let model = ChatViewModel(
-            loadConversationList: { ConversationList(conversations: [conversation], count: 1) },
-            streamMessage: { _, _ in source.stream },
             loadPage: { before, after in
                 requests.append((before, after))
                 if before != nil { return [row(1)] }
                 if after != nil { return [row(52), row(53), row(54, "Reply", role: "assistant")] }
                 return (2...51).map { row($0) }
-            })
+            }, streamMessage: { _, _ in source.stream })
         await model.openTimeline()
         #expect(model.messages.map(\.id) == Array(2...51))
         #expect(model.hasOlderMessages)
@@ -152,78 +140,6 @@ struct ChatViewModelTests {
         #expect(!model.isSending)
     }
 
-    @Test func routedNewChatLoadsSelectedConversationHistory() async throws {
-        let source = TestStream()
-        let conversation = Conversation(conversationId: 42, title: "Existing conversation")
-        let historyBeforeResponse = [
-            MessageResponse(conversationId: 42, id: 1, role: "user", content: "Earlier question", createdAt: ""),
-            MessageResponse(conversationId: 42, id: 2, role: "assistant", content: "Earlier answer", createdAt: ""),
-            MessageResponse(conversationId: 42, id: 3, role: "user", content: "Follow-up", createdAt: "")
-        ]
-        var loadedConversationID: Int?
-        let model = ChatViewModel(
-            loadConversationList: { ConversationList(conversations: [conversation], count: 1) },
-            loadMessages: { id in
-                loadedConversationID = id
-                return historyBeforeResponse
-            },
-            streamMessage: { _, _ in source.stream }
-        )
-
-        let task = Task { await model.sendMessage(text: "Follow-up") }
-        try await eventually { model.isAwaitingResponse }
-        source.continuation.yield(.conversation(42))
-        try await eventually { model.messages.map(\.id) == [1, 2, 3] }
-        #expect(model.conversation == conversation)
-        #expect(model.isAwaitingResponse)
-        source.continuation.yield(.chunk("Current answer"))
-        source.continuation.yield(.done(
-            MessageResponse(conversationId: 42, id: 4, role: "assistant",
-                            content: "Current answer", createdAt: "")
-        ))
-        source.continuation.finish()
-        await task.value
-
-        #expect(loadedConversationID == 42)
-        #expect(model.conversation == conversation)
-        #expect(model.messages.map(\.id) == [1, 2, 3, 4])
-        #expect(model.messages.map(\.content) ==
-                ["Earlier question", "Earlier answer", "Follow-up", "Current answer"])
-        #expect(model.lastSubmittedMessageID == 3)
-    }
-
-    @Test func completedHistoryDoesNotDuplicateBufferedStreamingReply() async throws {
-        let source = TestStream()
-        let conversation = Conversation(conversationId: 42, title: "Existing conversation")
-        let history = [
-            MessageResponse(conversationId: 42, id: 1, role: "user", content: "Earlier question", createdAt: ""),
-            MessageResponse(conversationId: 42, id: 2, role: "assistant", content: "Same answer", createdAt: ""),
-            MessageResponse(conversationId: 42, id: 3, role: "user", content: "Follow-up", createdAt: ""),
-            MessageResponse(conversationId: 42, id: 4, role: "assistant", content: "Same answer", createdAt: "")
-        ]
-        let model = ChatViewModel(
-            loadConversationList: { ConversationList(conversations: [conversation], count: 1) },
-            // A fast or buffered server has saved the reply before this GET returns.
-            loadMessages: { _ in history },
-            streamMessage: { _, _ in source.stream })
-        let task = Task { await model.sendMessage(text: "Follow-up") }
-        try await eventually { model.isAwaitingResponse }
-        source.continuation.yield(.conversation(42))
-        source.continuation.yield(.chunk("Same"))
-        try await eventually { model.messages.last?.content == "Same" }
-        let streamingIDs = model.messages.map(\.id)
-        let streamingContents = model.messages.map(\.content)
-        source.continuation.yield(.chunk(" answer"))
-        source.continuation.yield(.done(history[3]))
-        source.continuation.finish()
-        await task.value
-        #expect(streamingIDs.count == 4)
-        #expect(Array(streamingIDs.prefix(3)) == [1, 2, 3])
-        #expect(streamingContents == ["Earlier question", "Same answer", "Follow-up", "Same"])
-        #expect(model.messages.map(\.id) == [1, 2, 3, 4])
-        #expect(model.lastSubmittedMessageID == 3)
-    }
-
     @Test func failurePreservesPartialReplyAndUnlocksComposer() async throws {
         let source = TestStream()
         let model = model(source)
@@ -253,18 +169,17 @@ struct ChatViewModelTests {
         #expect(!model.isAwaitingResponse)
     }
 
-    @Test func lateReplyCannotOverwriteNewChat() async throws {
+    @Test func lateReplyCannotOverwriteReconnectedTimeline() async throws {
         let source = TestStream()
         let model = model(source)
         let task = Task { await model.sendMessage(text: "Old chat") }
         try await eventually { model.isAwaitingResponse }
-        model.startNewChat()
+        model.resetConnection()
         #expect(model.lastSubmittedMessageID == nil)
         source.continuation.yield(.chunk("Late text"))
         source.continuation.yield(.done(response("Late response")))
         source.continuation.finish()
         await task.value
-        #expect(model.conversation.isNew)
         #expect(model.messages.isEmpty)
         #expect(model.lastError == nil)
         #expect(!model.isSending)
@@ -274,13 +189,13 @@ struct ChatViewModelTests {
         let old = TestStream()
         let current = TestStream()
         var calls = 0
-        let model = ChatViewModel(conversation: Conversation(conversationId: 42), streamMessage: { _, _ in
+        let model = ChatViewModel(streamMessage: { _, _ in
             calls += 1
             return calls == 1 ? old.stream : current.stream
         })
         let oldTask = Task { await model.sendMessage(text: "Old") }
         try await eventually { model.isAwaitingResponse }
-        model.startNewChat()
+        model.resetConnection()
         let newTask = Task { await model.sendMessage(text: "New") }
         try await eventually { calls == 2 }
         old.continuation.finish(throwing: TestFailure.disconnected)
@@ -297,10 +212,10 @@ struct ChatViewModelTests {
     @Test func agentErrorUnlocksComposerAndPreservesPartialReply() async throws {
         let source = TestStream()
         let model = model(source)
-        let task = Task { await model.sendMessage(text: "Update my routine") }
+        let task = Task { await model.sendMessage(text: "Update my task") }
         try await eventually { model.isAwaitingResponse }
         source.continuation.yield(.chunk("Here is what changed"))
-        let explanation = "Max couldn't finish this reply. Any completed routine changes were kept."
+        let explanation = "Max couldn't finish this reply. Any completed task changes were kept."
         source.continuation.finish(throwing: APIError.agentResponseFailed(explanation))
         await task.value
         #expect(!model.isSending)

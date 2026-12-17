@@ -7,26 +7,30 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		B15846290DE347900000004E /* WorkTaskEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = B15846290DE3479000000030; };
 		B15846290DE347900000003C /* max-app/Shared/APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = B15846290DE347900000001E /* max-app/Shared/APIClient.swift */; };
 		B15846290DE347900000003D /* max-app/Shared/Constants.swift in Sources */ = {isa = PBXBuildFile; fileRef = B15846290DE347900000001F /* max-app/Shared/Constants.swift */; };
 		B15846290DE347900000003E /* max-app/Shared/Errors.swift in Sources */ = {isa = PBXBuildFile; fileRef = B15846290DE3479000000020 /* max-app/Shared/Errors.swift */; };
 		B15846290DE347900000003F /* max-app/Shared/Schemas.swift in Sources */ = {isa = PBXBuildFile; fileRef = B15846290DE3479000000021 /* max-app/Shared/Schemas.swift */; };
 		B15846290DE3479000000040 /* max-app/Shared/TrialConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = B15846290DE3479000000022 /* max-app/Shared/TrialConnection.swift */; };
 		B15846290DE3479000000041 /* max-app/Features/Chat/ChatViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B15846290DE3479000000023 /* max-app/Features/Chat/ChatViewModel.swift */; };
-		B15846290DE3479000000042 /* max-app/Features/Routine/RoutineModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = B15846290DE3479000000024 /* max-app/Features/Routine/RoutineModels.swift */; };
+		B15846290DE3479000000042 /* max-app/Shared/MaxDate.swift in Sources */ = {isa = PBXBuildFile; fileRef = B15846290DE3479000000024 /* max-app/Shared/MaxDate.swift */; };
 		B15846290DE3479000000043 /* max-app/Features/Work/WorkModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = B15846290DE3479000000025 /* max-app/Features/Work/WorkModels.swift */; };
-		B15846290DE3479000000044 /* max-app/Features/Trial/TrialModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = B15846290DE3479000000026 /* max-app/Features/Trial/TrialModels.swift */; };
-		B15846290DE3479000000045 /* max-app/Features/Trial/TrialScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = B15846290DE3479000000027 /* max-app/Features/Trial/TrialScreen.swift */; };
+		B15846290DE3479000000044 /* max-app/Features/Calendar/CalendarModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = B15846290DE3479000000026 /* max-app/Features/Calendar/CalendarModels.swift */; };
+		B15846290DE3479000000045 /* max-app/Features/Calendar/CalendarScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = B15846290DE3479000000027 /* max-app/Features/Calendar/CalendarScreen.swift */; };
 		B15846290DE3479000000046 /* max-app/../MaxPhone/MaxPhoneApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B15846290DE3479000000028 /* max-app/../MaxPhone/MaxPhoneApp.swift */; };
 		B15846290DE3479000000047 /* max-app/../MaxPhone/PhoneAttendance.swift in Sources */ = {isa = PBXBuildFile; fileRef = B15846290DE3479000000029 /* max-app/../MaxPhone/PhoneAttendance.swift */; };
 		B15846290DE3479000000048 /* max-app/Features/Trends/TrendsReport.swift in Sources */ = {isa = PBXBuildFile; fileRef = B15846290DE347900000002A /* max-app/Features/Trends/TrendsReport.swift */; };
 		B15846290DE3479000000049 /* max-app/Features/Trends/TrendsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = B15846290DE347900000002B /* max-app/Features/Trends/TrendsScreen.swift */; };
 		B15846290DE347900000004A /* max-app/Features/Settings/SettingsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = B15846290DE347900000002C /* max-app/Features/Settings/SettingsScreen.swift */; };
+		B15846290DE347900000004B /* max-app/Features/Chat/Components/ChatFormCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = B15846290DE347900000002D /* max-app/Features/Chat/Components/ChatFormCard.swift */; };
+		B15846290DE347900000004C /* max-app/Shared/MaxNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = B15846290DE347900000002E /* max-app/Shared/MaxNotifications.swift */; };
+		B15846290DE347900000004D /* max-app/Features/Settings/DataScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = B15846290DE347900000002F /* max-app/Features/Settings/DataScreen.swift */; };
 		D36CDAA008F9AD802502071A /* MarkdownUI in Frameworks */ = {isa = PBXBuildFile; productRef = F7C1EE4C6566DF5FCCCC8EBD /* MarkdownUI */; };
-		B15846290DE347900000004B /* ChatFormCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = B15846290DE347900000002D /* ChatFormCard.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		B15846290DE3479000000030 /* WorkTaskEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "max-app/Features/Work/WorkTaskEditor.swift"; sourceTree = SOURCE_ROOT; };
 		712997322FFE14D1004DB469 /* Max.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Max.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		B15846290DE3479000000001 /* MaxPhone.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = MaxPhone.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		B15846290DE347900000001E /* max-app/Shared/APIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "max-app/Shared/APIClient.swift"; sourceTree = SOURCE_ROOT; };
@@ -35,16 +39,18 @@
 		B15846290DE3479000000021 /* max-app/Shared/Schemas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "max-app/Shared/Schemas.swift"; sourceTree = SOURCE_ROOT; };
 		B15846290DE3479000000022 /* max-app/Shared/TrialConnection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "max-app/Shared/TrialConnection.swift"; sourceTree = SOURCE_ROOT; };
 		B15846290DE3479000000023 /* max-app/Features/Chat/ChatViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "max-app/Features/Chat/ChatViewModel.swift"; sourceTree = SOURCE_ROOT; };
-		B15846290DE3479000000024 /* max-app/Features/Routine/RoutineModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "max-app/Features/Routine/RoutineModels.swift"; sourceTree = SOURCE_ROOT; };
+		B15846290DE3479000000024 /* max-app/Shared/MaxDate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "max-app/Shared/MaxDate.swift"; sourceTree = SOURCE_ROOT; };
 		B15846290DE3479000000025 /* max-app/Features/Work/WorkModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "max-app/Features/Work/WorkModels.swift"; sourceTree = SOURCE_ROOT; };
-		B15846290DE3479000000026 /* max-app/Features/Trial/TrialModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "max-app/Features/Trial/TrialModels.swift"; sourceTree = SOURCE_ROOT; };
-		B15846290DE3479000000027 /* max-app/Features/Trial/TrialScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "max-app/Features/Trial/TrialScreen.swift"; sourceTree = SOURCE_ROOT; };
+		B15846290DE3479000000026 /* max-app/Features/Calendar/CalendarModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "max-app/Features/Calendar/CalendarModels.swift"; sourceTree = SOURCE_ROOT; };
+		B15846290DE3479000000027 /* max-app/Features/Calendar/CalendarScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "max-app/Features/Calendar/CalendarScreen.swift"; sourceTree = SOURCE_ROOT; };
 		B15846290DE3479000000028 /* max-app/../MaxPhone/MaxPhoneApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "max-app/../MaxPhone/MaxPhoneApp.swift"; sourceTree = SOURCE_ROOT; };
 		B15846290DE3479000000029 /* max-app/../MaxPhone/PhoneAttendance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "max-app/../MaxPhone/PhoneAttendance.swift"; sourceTree = SOURCE_ROOT; };
 		B15846290DE347900000002A /* max-app/Features/Trends/TrendsReport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "max-app/Features/Trends/TrendsReport.swift"; sourceTree = SOURCE_ROOT; };
 		B15846290DE347900000002B /* max-app/Features/Trends/TrendsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "max-app/Features/Trends/TrendsScreen.swift"; sourceTree = SOURCE_ROOT; };
 		B15846290DE347900000002C /* max-app/Features/Settings/SettingsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "max-app/Features/Settings/SettingsScreen.swift"; sourceTree = SOURCE_ROOT; };
-		B15846290DE347900000002D /* ChatFormCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "max-app/Features/Chat/Components/ChatFormCard.swift"; sourceTree = SOURCE_ROOT; };
+		B15846290DE347900000002D /* max-app/Features/Chat/Components/ChatFormCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "max-app/Features/Chat/Components/ChatFormCard.swift"; sourceTree = SOURCE_ROOT; };
+		B15846290DE347900000002E /* max-app/Shared/MaxNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "max-app/Shared/MaxNotifications.swift"; sourceTree = SOURCE_ROOT; };
+		B15846290DE347900000002F /* max-app/Features/Settings/DataScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "max-app/Features/Settings/DataScreen.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -101,15 +107,18 @@
 				B15846290DE3479000000021 /* max-app/Shared/Schemas.swift */,
 				B15846290DE3479000000022 /* max-app/Shared/TrialConnection.swift */,
 				B15846290DE3479000000023 /* max-app/Features/Chat/ChatViewModel.swift */,
-				B15846290DE3479000000024 /* max-app/Features/Routine/RoutineModels.swift */,
+				B15846290DE3479000000024 /* max-app/Shared/MaxDate.swift */,
+				B15846290DE347900000002E /* max-app/Shared/MaxNotifications.swift */,
+				B15846290DE347900000002F /* max-app/Features/Settings/DataScreen.swift */,
+				B15846290DE3479000000030 /* WorkTaskEditor.swift */,
 				B15846290DE3479000000025 /* max-app/Features/Work/WorkModels.swift */,
-				B15846290DE3479000000026 /* max-app/Features/Trial/TrialModels.swift */,
-				B15846290DE3479000000027 /* max-app/Features/Trial/TrialScreen.swift */,
+				B15846290DE3479000000026 /* max-app/Features/Calendar/CalendarModels.swift */,
+				B15846290DE3479000000027 /* max-app/Features/Calendar/CalendarScreen.swift */,
 				B15846290DE3479000000028 /* max-app/../MaxPhone/MaxPhoneApp.swift */,
 				B15846290DE3479000000029 /* max-app/../MaxPhone/PhoneAttendance.swift */,
 				B15846290DE347900000002A /* max-app/Features/Trends/TrendsReport.swift */,
 				B15846290DE347900000002B /* max-app/Features/Trends/TrendsScreen.swift */,
-				B15846290DE347900000002D /* ChatFormCard.swift */,
+				B15846290DE347900000002D /* max-app/Features/Chat/Components/ChatFormCard.swift */,
 				B15846290DE347900000002C /* max-app/Features/Settings/SettingsScreen.swift */,
 			);
 			name = "Max iPhone";
@@ -231,15 +240,18 @@
 				B15846290DE347900000003F /* max-app/Shared/Schemas.swift in Sources */,
 				B15846290DE3479000000040 /* max-app/Shared/TrialConnection.swift in Sources */,
 				B15846290DE3479000000041 /* max-app/Features/Chat/ChatViewModel.swift in Sources */,
-				B15846290DE3479000000042 /* max-app/Features/Routine/RoutineModels.swift in Sources */,
+				B15846290DE3479000000042 /* max-app/Shared/MaxDate.swift in Sources */,
+				B15846290DE347900000004C /* max-app/Shared/MaxNotifications.swift in Sources */,
+				B15846290DE347900000004D /* max-app/Features/Settings/DataScreen.swift in Sources */,
+				B15846290DE347900000004E /* WorkTaskEditor.swift in Sources */,
 				B15846290DE3479000000043 /* max-app/Features/Work/WorkModels.swift in Sources */,
-				B15846290DE3479000000044 /* max-app/Features/Trial/TrialModels.swift in Sources */,
-				B15846290DE3479000000045 /* max-app/Features/Trial/TrialScreen.swift in Sources */,
+				B15846290DE3479000000044 /* max-app/Features/Calendar/CalendarModels.swift in Sources */,
+				B15846290DE3479000000045 /* max-app/Features/Calendar/CalendarScreen.swift in Sources */,
 				B15846290DE3479000000046 /* max-app/../MaxPhone/MaxPhoneApp.swift in Sources */,
 				B15846290DE3479000000047 /* max-app/../MaxPhone/PhoneAttendance.swift in Sources */,
 				B15846290DE3479000000048 /* max-app/Features/Trends/TrendsReport.swift in Sources */,
 				B15846290DE3479000000049 /* max-app/Features/Trends/TrendsScreen.swift in Sources */,
-				B15846290DE347900000004B /* ChatFormCard.swift in Sources */,
+				B15846290DE347900000004B /* max-app/Features/Chat/Components/ChatFormCard.swift in Sources */,
 				B15846290DE347900000004A /* max-app/Features/Settings/SettingsScreen.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

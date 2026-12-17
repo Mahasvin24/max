@@ -9,6 +9,7 @@ struct ChatScreen: View {
     var focusRequest = 0
     var onSettings: () -> Void = {}
     @FocusState private var isComposerFocused: Bool
+    @State private var showsData = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -68,6 +69,17 @@ struct ChatScreen: View {
         .onAppear { isComposerFocused = viewModel.timelineLoaded }
         .onChange(of: viewModel.timelineLoaded) { _, loaded in isComposerFocused = loaded }
         .onChange(of: focusRequest) { _, _ in isComposerFocused = true }
+        .toolbar {
+            Button("Chat data", systemImage: "archivebox") { showsData = true }
+                .disabled(!viewModel.timelineLoaded)
+        }
+        .sheet(isPresented: $showsData) {
+            VStack {
+                DataScreen(chatOnly: true)
+                Button("Done") { showsData = false }.padding()
+            }
+            .frame(minWidth: 520, minHeight: 540)
+        }
     }
 
     private func send() {

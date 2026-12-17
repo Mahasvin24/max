@@ -70,9 +70,9 @@ struct WorkTaskEditor: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.l) {
+        VStack(alignment: .leading, spacing: 18) {
             Text(task == nil ? "New Task" : "Edit Task")
-                .font(AppFont.workspaceSection)
+                .font(.title2.weight(.semibold))
                 .accessibilityAddTraits(.isHeader)
             Form {
                 TextField("Area", text: $area, prompt: Text("Math108a"))
@@ -99,7 +99,7 @@ struct WorkTaskEditor: View {
             .disabled(saving)
             if let error {
                 Label(error, systemImage: "exclamationmark.circle")
-                    .foregroundStyle(Color.textSecondary)
+                    .foregroundStyle(.secondary)
             }
             HStack {
                 Spacer()
@@ -114,8 +114,10 @@ struct WorkTaskEditor: View {
                 .disabled(!canSave)
             }
         }
-        .padding(AppSpacing.xl)
+        .padding(24)
+        #if os(macOS)
         .frame(width: 490)
+        #endif
         .interactiveDismissDisabled(saving)
         .onAppear { areaFocused = task == nil }
     }

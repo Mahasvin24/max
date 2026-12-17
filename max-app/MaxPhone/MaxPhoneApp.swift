@@ -1,43 +1,40 @@
 import SwiftUI
 import UserNotifications
+import UIKit
 
 @main
 struct MaxPhoneApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @State private var attendance = PhoneAttendance()
+    @State private var selection = "chat"
+    @State private var connectionRevision = 0
+    @UIApplicationDelegateAdaptor(PhoneNotificationDelegate.self) private var notificationDelegate
     @AppStorage("maxServerURL") private var server = TrialConnection.baseURL
 
     var body: some Scene {
         WindowGroup {
-            TabView {
-                Tab("Chat", systemImage: "bubble.left") { PhoneChat().id(server) }
-                Tab("Routines", systemImage: "checklist") { PhoneRoutines().id(server) }
-                Tab("Goals", systemImage: "target") { PhoneWork().id(server) }
-                Tab("Calendar", systemImage: "calendar") {
-                    NavigationStack { TrialScreen(page: .calendar).navigationTitle("Calendar") }
-                }
-                Tab("More", systemImage: "ellipsis.circle") {
+            TabView(selection: $selection) {
+                Tab("Chat", systemImage: "bubble.left", value: "chat") { PhoneChat().id(server) }
+                Tab("Tasks", systemImage: "checkmark.square", value: "tasks") { PhoneWork(showsGoals: false).id(connectionRevision) }
+                Tab("Goals", systemImage: "target", value: "goals") { PhoneWork(showsGoals: true).id(connectionRevision) }
+                Tab("Calendar", systemImage: "calendar", value: "calendar") {
                     NavigationStack {
-                        List {
-                            NavigationLink("Plans") { TrialScreen(page: .plans).navigationTitle("Plans") }
-                            NavigationLink {
-                                SettingsScreen().navigationTitle("Settings")
-                            } label: {
-                                Label("Settings", systemImage: "gearshape")
+                        CalendarScreen(page: .calendar).navigationTitle("Calendar")
+                            .toolbar {
+                                Button("Enable attendance", systemImage: "location") { attendance.requestPermission() }
                             }
-                            Button("Enable attendance") { attendance.requestPermission() }
-                            Button("Enable reminder notifications") {
-                                Task {
-                                    _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
-                                    await sync()
-                                }
-                            }
-                        }
-                        .navigationTitle("Max")
-                    }
+                    }.id(connectionRevision)
                 }
             }
+            .onReceive(NotificationCenter.default.publisher(for: .maxOpenChat)) { _ in selection = "chat" }
+            .onReceive(NotificationCenter.default.publisher(for: .maxConnectionChanged)) { _ in
+                connectionRevision += 1
+                Task { await sync() }
+            }
             .task(id: server) { await sync() }
+            .task(id: scenePhase) {
+                if scenePhase == .active { await MaxNotifications.pollWhileRunning() }
+            }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { Task { await sync() } }
             }
@@ -46,24 +43,12 @@ struct MaxPhoneApp: App {
 
     private func sync() async {
         await attendance.sync()
-        let center = UNUserNotificationCenter.current()
-        let settings = await center.notificationSettings()
-        guard settings.authorizationStatus == .authorized,
-              let notices = try? await APIClient.Routines.notices() else { return }
-        for notice in notices {
-            let content = UNMutableNotificationContent()
-            content.title = notice.title
-            content.body = notice.message
-            do {
-                try await center.add(UNNotificationRequest(identifier: notice.id, content: content, trigger: nil))
-                try await APIClient.Routines.ack(notice.id)
-            } catch { continue }
-        }
+        await MaxNotifications.deliver()
     }
 }
 
 private struct PhoneChat: View {
-    @State private var model = ChatViewModel(loadPage: APIClient.Chat.page)
+    @State private var model = ChatViewModel()
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("maxServerURL") private var server = TrialConnection.baseURL
     @State private var draft = ""
@@ -98,12 +83,24 @@ private struct PhoneChat: View {
             .safeAreaInset(edge: .bottom) {
                 if model.timelineLoaded { composer }
             }
-            .navigationTitle("Max")
+            .navigationTitle("Chat")
+            .toolbar {
+                NavigationLink { DataScreen(chatOnly: true).navigationTitle("Chat data") } label: {
+                    Label("Chat data", systemImage: "archivebox").labelStyle(.iconOnly)
+                }
+                NavigationLink { SettingsScreen().navigationTitle("Settings") } label: {
+                    Label("Settings", systemImage: "gearshape").labelStyle(.iconOnly)
+                }
+            }
             .navigationBarTitleDisplayMode(.inline)
         }
         .onChange(of: server) {
             draft = ""
-            model.startNewChat()
+            model.resetConnection()
+            Task { await model.openTimeline() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .maxConnectionChanged)) { _ in
+            model.resetConnection()
             Task { await model.openTimeline() }
         }
         .task(id: scenePhase) {
@@ -219,75 +216,27 @@ private struct PhoneChat: View {
     }
 }
 
-private struct PhoneRoutines: View {
-    @State private var snapshot: RoutineSnapshot?
-    @State private var error: String?
-
-    var body: some View {
-        NavigationStack {
-            List {
-                if let error { Text(error) }
-                if let snapshot {
-                    ForEach(snapshot.groups) { group in
-                        Section(group.name) {
-                            ForEach(snapshot.occurrences.filter { $0.day == snapshot.today && $0.groupId == group.id }) { item in
-                                VStack(alignment: .leading) {
-                                    Text(item.name)
-                                    Text(item.detail).font(.caption).foregroundStyle(.secondary)
-                                }
-                                .swipeActions {
-                                    if item.status != "completed" {
-                                        Button("Done") { act(item, "done") }.tint(.green)
-                                        Button("Skip") { act(item, "skip") }.tint(.gray)
-                                        Button("Snooze") { act(item, "snooze") }.tint(.blue)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    Section("Recent history") {
-                        ForEach(snapshot.occurrences.filter { $0.day != snapshot.today }) { item in
-                            VStack(alignment: .leading) {
-                                Text(item.name)
-                                Text("\(WorkDate.day(item.day)) · \(item.detail)").font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                }
-            }
-            .navigationTitle("Routines")
-            .task { await load() }
-            .refreshable { await load() }
-        }
-    }
-
-    private func act(_ item: RoutineOccurrence, _ action: String) {
-        Task {
-            do {
-                try await APIClient.Routines.act(.init(occurrenceIds: [item.id], action: action,
-                    until: action == "snooze" ? RoutineDate.stamp(.now.addingTimeInterval(900)) : nil))
-                await load()
-            } catch { self.error = error.localizedDescription }
-        }
-    }
-
-    private func load() async {
-        do { snapshot = try await APIClient.Routines.snapshot(); error = nil }
-        catch { self.error = error.localizedDescription }
-    }
-}
-
 private struct PhoneWork: View {
+    let showsGoals: Bool
     @State private var goals: [WorkGoal] = []
     @State private var page: WorkPage<WorkTask>?
     @State private var query = WorkTaskQuery(status: "all")
     @State private var tasks: [WorkTask] = []
     @State private var error: String?
+    @State private var editor: EditorRequest?
+    @State private var showsTrends = false
+
+    private struct EditorRequest: Identifiable {
+        let id = UUID()
+        let task: WorkTask?
+    }
+
 
     var body: some View {
         NavigationStack {
             List {
                 if let error { Text(error) }
+                if showsGoals {
                 Section("Goals") {
                     ForEach(goals) { goal in
                         Button {
@@ -302,6 +251,7 @@ private struct PhoneWork: View {
                         }
                     }
                 }
+                }
                 Section("Tasks") {
                     ForEach(tasks) { task in
                         VStack(alignment: .leading) {
@@ -309,6 +259,9 @@ private struct PhoneWork: View {
                             Text([task.status.capitalized, WorkDate.deadline(task), WorkDate.softDeadline(task)]
                                 .compactMap { $0 }.joined(separator: " · "))
                                 .font(.caption).foregroundStyle(.secondary)
+                        }
+                        .contextMenu {
+                            Button("Edit task") { editor = EditorRequest(task: task) }
                         }
                         .swipeActions {
                             if task.status != "cancelled" {
@@ -321,7 +274,21 @@ private struct PhoneWork: View {
                     }
                 }
             }
-            .navigationTitle("Goals and tasks")
+            .navigationTitle(showsGoals ? "Goals" : "Tasks")
+            .toolbar {
+                Button("Trends", systemImage: "chart.bar") { showsTrends = true }
+                Button("New task", systemImage: "plus") { editor = EditorRequest(task: nil) }
+            }
+            .sheet(isPresented: $showsTrends) {
+                NavigationStack {
+                    TrendsScreen().navigationTitle("Trends").toolbar {
+                        Button("Done") { showsTrends = false }
+                    }
+                }
+            }
+            .sheet(item: $editor) { request in
+                WorkTaskEditor(task: request.task, goals: goals, defaultGoal: nil) { _ in await load() }
+            }
             .searchable(text: $query.search)
             .task(id: query) { await load() }
             .refreshable { await load() }
@@ -348,6 +315,23 @@ private struct PhoneWork: View {
             error = nil
         } catch {
             if !Task.isCancelled { self.error = error.localizedDescription }
+        }
+    }
+}
+
+
+@MainActor
+final class PhoneNotificationDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        return true
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                           didReceive response: UNNotificationResponse) async {
+        if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
+            await MainActor.run { NotificationCenter.default.post(name: .maxOpenChat, object: nil) }
         }
     }
 }

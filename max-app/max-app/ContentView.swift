@@ -2,14 +2,13 @@
 import AppKit
 import SwiftUI
 
-/// Window-local state and feature wiring. The break timer lives at app scope.
+/// Window-local state and feature wiring.
 struct ContentView: View {
-    @State private var viewModel = ChatViewModel(loadPage: APIClient.Chat.page)
+    @State private var viewModel = ChatViewModel()
     @State private var navigation = WorkspaceNavigation()
     @State private var workStore = WorkStore()
     @State private var sidebarVisible = true
     @Environment(\.scenePhase) private var scenePhase
-    @AppStorage("maxServerURL") private var server = TrialConnection.baseURL
 
     var body: some View {
         HSplitView {
@@ -28,16 +27,11 @@ struct ContentView: View {
             VStack(spacing: 0) {
                 WorkspaceHeader(sidebarVisible: sidebarVisible, onToggleSidebar: toggleSidebar, destination: navigation.destination)
                 switch navigation.destination {
-                case .routine:
-                    RoutineScreen(onTalkToMax: { navigation.show(.chat) })
                 case .goals:
                     WorkScreen(store: workStore, onTalkToMax: { navigation.show(.chat) })
                 case .tasks:
                     WorkScreen(store: workStore, onTalkToMax: { navigation.show(.chat) }, showsGoals: false)
-                case .plans:
-                    TrialScreen(page: .plans, onTalkToMax: { navigation.show(.chat) })
-                        .id(navigation.destination)
-                case .calendar: TrialScreen(page: .calendar).id(navigation.destination)
+                case .calendar: CalendarScreen(page: .calendar, onTalkToMax: { navigation.show(.chat) })
                 case .settings: SettingsScreen()
                 case .chat:
                     ChatScreen(viewModel: viewModel, text: $navigation.draft, focusRequest: navigation.focusRequest) {
@@ -61,15 +55,13 @@ struct ContentView: View {
                 try? await Task.sleep(for: .seconds(15))
             }
         }
-        .onChange(of: server) {
+        .onReceive(NotificationCenter.default.publisher(for: .maxConnectionChanged)) { _ in
             workStore = WorkStore()
             navigation.draft = ""
-            viewModel.startNewChat()
+            viewModel.resetConnection()
             if scenePhase == .active { Task { await viewModel.openTimeline() } }
         }
-        .onChange(of: RoutineStore.shared.requestedConversationID, initial: true) { _, id in
-            guard id != nil else { return }
-            RoutineStore.shared.requestedConversationID = nil
+        .onReceive(NotificationCenter.default.publisher(for: .maxOpenChat)) { _ in
             navigation.show(.chat)
             Task { await viewModel.refreshTimeline() }
         }
@@ -157,30 +149,11 @@ struct WorkspaceHeader: View {
                     .accessibilityAddTraits(.isHeader)
             }
             Spacer()
-            if destination == .routine { workspaceIndicator }
         }
         .padding(.horizontal, AppSpacing.xl)
-        .frame(height: destination == .routine ? 60 : 48)
+        .frame(height: 48)
         .overlay(alignment: .bottom) {
             if destination == .chat { Rectangle().fill(Color.borderSubtle).frame(height: 1) }
         }
-    }
-
-    private var workspaceIndicator: some View {
-        HStack(spacing: AppSpacing.xs) {
-            Text(destination.rawValue)
-                .foregroundStyle(Color.textPrimary)
-                .padding(.horizontal, AppSpacing.m)
-                .padding(.vertical, AppSpacing.s)
-                .background(Color.surfaceSelected, in: .rect(cornerRadius: AppRadius.control))
-                .accessibilityAddTraits(.isSelected)
-            Button("Tools") {}.disabled(true).help("Tools — not available yet")
-                .padding(.horizontal, AppSpacing.m)
-        }
-        .font(AppFont.segment)
-        .buttonStyle(.plain)
-        .foregroundStyle(Color.textSecondary)
-        .padding(AppSpacing.xs)
-        .background(Color.surfaceSecondary, in: .rect(cornerRadius: AppRadius.row))
     }
 }

@@ -199,22 +199,15 @@ struct WorkTests {
         #expect(sent == ["reopen","reopen"])
     }
 
-    @Test func workspaceNavigationPreservesConversationAndUnsentDraft() async {
-        let chat = ChatViewModel(conversation: Conversation(conversationId: 42, title: "Existing"), loadConversationList: { ConversationList() }, loadMessages: { _ in [] })
+    @Test func workspaceNavigationPreservesUnsentDraft() {
         let navigation = WorkspaceNavigation()
         navigation.draft = "An unfinished thought"
         navigation.show(.goals)
-        navigation.show(.routine)
-        await navigation.selectConversation(42, using: chat)
-        #expect(navigation.destination == .chat)
-        #expect(chat.conversation.id == 42)
-        #expect(navigation.draft == "An unfinished thought")
+        navigation.show(.tasks)
+        navigation.show(.calendar)
         navigation.show(.settings)
         navigation.show(.chat)
+        #expect(navigation.destination == .chat)
         #expect(navigation.draft == "An unfinished thought")
-        navigation.show(.goals)
-        navigation.newChat(using: chat)
-        #expect(chat.conversation.isNew)
-        #expect(navigation.draft.isEmpty)
     }
 }

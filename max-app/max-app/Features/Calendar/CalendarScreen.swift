@@ -1,8 +1,8 @@
 import SwiftUI
 
-struct TrialScreen: View {
+struct CalendarScreen: View {
     enum Page: String, CaseIterable {
-        case plans = "Plans", calendar = "Calendar", connection = "Connection"
+        case calendar = "Calendar", connection = "Connection"
     }
 
     var page: Page
@@ -37,6 +37,7 @@ struct TrialScreen: View {
     @State private var server = TrialConnection.baseURL
     @State private var token = ""
     @State private var saved = false
+    @State private var showsCalendarTrends = false
 
     var body: some View {
         pageContent
@@ -52,14 +53,14 @@ struct TrialScreen: View {
             )) {
                 if let plan = reviewing { planReview(plan) }
             }
+            .sheet(isPresented: $showsCalendarTrends) { calendarTrendsSheet }
     }
 
     @ViewBuilder private var pageContent: some View {
         #if os(macOS)
         WorkspaceCanvas {
             switch page {
-            case .plans: desktopPlans
-            case .calendar: desktopCalendar
+            case .calendar: desktopCalendar; desktopPlans
             case .connection: desktopIntegrations
             }
         }
@@ -74,11 +75,23 @@ struct TrialScreen: View {
             }
             if loading { ProgressView() }
             switch page {
-            case .plans: planRows
-            case .calendar: calendarRows
+            case .calendar: calendarRows; planRows
             case .connection: connectionRows
             }
         }
+        #endif
+    }
+
+    private var calendarTrendsSheet: some View {
+        NavigationStack {
+            CalendarTrendsView()
+                .navigationTitle("Calendar trends")
+                .toolbar {
+                    Button("Done") { showsCalendarTrends = false }
+                }
+        }
+        #if os(macOS)
+        .frame(minWidth: 460, minHeight: 450)
         #endif
     }
 
@@ -245,7 +258,7 @@ struct TrialScreen: View {
     private var desktopPlans: some View {
         Group {
             HStack(alignment: .top, spacing: AppSpacing.m) {
-                WorkspaceTitle(title: "Plans", detail: "Review the work you’ve planned with Max.")
+                Text("Plans").font(AppFont.workspaceSection).accessibilityAddTraits(.isHeader)
                 if let onTalkToMax { Button("Talk to Max", action: onTalkToMax) }
             }
             loadStatus("Loading plans")
@@ -327,6 +340,7 @@ struct TrialScreen: View {
                 Button("Refresh status") { Task { await load() } }
                     .disabled(loading)
             }
+            Button("Enable Max notifications") { Task { await MaxNotifications.requestPermission() } }
             if let health {
                 DisclosureGroup("Diagnostics") {
                     VStack(spacing: AppSpacing.s) {
@@ -357,6 +371,7 @@ struct TrialScreen: View {
                 Spacer()
                 Button("This week") { selectWeek(currentWeek) }
                     .disabled(week == currentWeek)
+                Button("Trends", systemImage: "chart.bar") { showsCalendarTrends = true }
                 Button("Previous week", systemImage: "chevron.left") { moveWeek(-7) }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.icon)
@@ -424,8 +439,8 @@ struct TrialScreen: View {
             return Calendar.current.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
         }
 
-        let start = event.allDay == true ? localDay(event.startsAt) : RoutineDate.parse(event.startsAt)
-        let end = event.allDay == true ? localDay(event.endsAt) : RoutineDate.parse(event.endsAt)
+        let start = event.allDay == true ? localDay(event.startsAt) : MaxDate.parse(event.startsAt)
+        let end = event.allDay == true ? localDay(event.endsAt) : MaxDate.parse(event.endsAt)
         guard let start, let end, start < end else { return nil }
         return (start, end)
     }
@@ -433,7 +448,7 @@ struct TrialScreen: View {
     private func agendaRow(_ event: TrialEvent) -> some View {
         HStack(alignment: .top, spacing: AppSpacing.m) {
             Image(systemName: event.kind == "block" ? "checklist" : event.allDay == true ? "sun.max" : "calendar")
-                .foregroundStyle(Color.textSecondary)
+                .foregroundStyle(event.kind == "block" ? Color.purple : Color.textSecondary)
                 .frame(width: AppSpacing.xl)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: AppSpacing.xs) {
@@ -463,7 +478,7 @@ struct TrialScreen: View {
         guard let bounds = eventBounds(event) else { return kind }
         if Calendar.current.isDate(bounds.start, inSameDayAs: bounds.end) {
             let zone = TimeZone.current.identifier
-            return "\(kind) · \(RoutineDate.clock(event.startsAt, timezone: zone)) – \(RoutineDate.clock(event.endsAt, timezone: zone))"
+            return "\(kind) · \(MaxDate.clock(event.startsAt, timezone: zone)) – \(MaxDate.clock(event.endsAt, timezone: zone))"
         }
         return "\(kind) · \(WorkDate.instant(event.startsAt)) – \(WorkDate.instant(event.endsAt))"
     }
@@ -526,11 +541,14 @@ struct TrialScreen: View {
                 .buttonStyle(.borderless)
             }
             Section("Schedule") {
+                Button("Trends", systemImage: "chart.bar") { showsCalendarTrends = true }
                 if events.isEmpty && !loading { Text("No events or work blocks this week.") }
                 ForEach(events, id: \.listID) { event in
                     VStack(alignment: .leading, spacing: 4) {
                         Label(event.title, systemImage: event.kind == "block" ? "checklist" : "calendar")
-                        Text(event.allDay == true ? "\(WorkDate.day(event.startsAt)) · All day" :
+                            .foregroundStyle(event.kind == "block" ? Color.purple : Color.primary)
+                        Text(event.kind == "block" ? "Work block · \(WorkDate.instant(event.startsAt)) – \(WorkDate.instant(event.endsAt))" :
+                             event.allDay == true ? "\(WorkDate.day(event.startsAt)) · All day" :
                              "\(WorkDate.instant(event.startsAt)) – \(WorkDate.instant(event.endsAt))")
                             .font(.caption).foregroundStyle(.secondary)
                         if let location = event.location { Text(location).font(.caption) }
@@ -570,6 +588,7 @@ struct TrialScreen: View {
                     LabeledContent("Model output tokens", value: health.modelUsage.outputTokens?.formatted() ?? "—")
                 }
                 Button("Refresh status") { Task { await load() } }
+                Button("Enable Max notifications") { Task { await MaxNotifications.requestPermission() } }
                 Button("Connect Google Calendar", action: connectCalendar)
                     .disabled(connectingCalendar)
                 if let calendarConnectionError { Text(calendarConnectionError) }
@@ -663,7 +682,11 @@ struct TrialScreen: View {
             saved = true
             health = nil
             calendarConnectionError = nil
-            Task { await load() }
+            Task {
+                await APIClient.reconnect()
+                NotificationCenter.default.post(name: .maxConnectionChanged, object: nil)
+                await load()
+            }
         } catch APIError.invalidURL {
             credentialsError = "Enter an HTTPS server URL or a local HTTP address, without a path."
         } catch {
@@ -701,16 +724,15 @@ struct TrialScreen: View {
         defer { if requestID == id { loading = false } }
         do {
             switch page {
-            case .plans:
-                let result = try await APIClient.Trial.plans()
-                guard requestID == id, !Task.isCancelled else { return }
-                plans = result
             case .calendar:
                 let start = week
                 let end = Calendar.current.date(byAdding: .day, value: 7, to: start) ?? start
-                let result = try await APIClient.Trial.events(start: start, end: end)
+                async let remoteEvents = APIClient.Trial.events(start: start, end: end)
+                async let remotePlans = APIClient.Trial.plans()
+                let (result, proposals) = try await (remoteEvents, remotePlans)
                 guard requestID == id, start == week, !Task.isCancelled else { return }
                 events = result
+                plans = proposals
             case .connection:
                 let result = try await APIClient.Trial.health()
                 guard requestID == id, !Task.isCancelled else { return }
@@ -720,10 +742,54 @@ struct TrialScreen: View {
         } catch {
             guard requestID == id, !Task.isCancelled else { return }
             switch page {
-            case .plans: self.error = "Couldn’t load plans. Check the Max server and retry."
             case .calendar: self.error = "Couldn’t load this week. Check the Max server and retry."
             case .connection: self.error = "Couldn’t refresh integration status. Check the server URL and access token, then retry."
             }
         }
+    }
+}
+
+private struct CalendarTrendsView: View {
+    private struct Report: Decodable {
+        struct Week: Decodable {
+            let week: String
+            let workMinutes: Int
+            let googleMinutes: Int
+            let attended: Int
+            let missed: Int
+            let unknown: Int
+        }
+        let weeks: [Week]
+    }
+
+    @State private var report: Report?
+    @State private var issue: String?
+
+    var body: some View {
+        List {
+            if let issue { Label(issue, systemImage: "exclamationmark.circle") }
+            if let report {
+                ForEach(report.weeks.reversed(), id: \.week) { week in
+                    Section("Week of \(WorkDate.day(week.week))") {
+                        LabeledContent("Scheduled Max work blocks", value: duration(week.workMinutes))
+                        LabeledContent("Scheduled Google events", value: duration(week.googleMinutes))
+                        LabeledContent("Recorded attendance", value: "\(week.attended) attended · \(week.missed) missed")
+                        if week.unknown > 0 {
+                            LabeledContent("Recorded as unknown", value: week.unknown.formatted())
+                        }
+                    }
+                }
+            } else if issue == nil {
+                ProgressView("Loading calendar trends")
+            }
+        }
+        .task {
+            do { report = try await APIClient.request(.get, "/calendar/trends") }
+            catch { issue = error.localizedDescription }
+        }
+    }
+
+    private func duration(_ minutes: Int) -> String {
+        Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))
     }
 }

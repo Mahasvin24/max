@@ -13,29 +13,8 @@ import Foundation
 // The snake_case <-> camelCase mapping is handled by the key strategies in APIClient.
 //
 
-/// backend: `Conversation` — sent inside a message body, received in lists.
-nonisolated struct Conversation: Codable, Equatable, Identifiable {
-    /// Sentinel the backend uses to mean "create a new conversation".
-    static let newId = -1
-
-    var conversationId: Int = newId
-    var title: String = ""
-    var createdAt: String = ""
-    var updatedAt: String = ""
-
-    var id: Int { conversationId }
-    var isNew: Bool { conversationId == Self.newId }
-}
-
-/// backend: `ConversationList` — response of `GET /all-conversations`.
-nonisolated struct ConversationList: Decodable {
-    var conversations: [Conversation] = []
-    var count: Int = 0
-}
-
 /// backend: `Message` — request body of `POST /messages`.
 nonisolated struct Message: Encodable {
-    var conversation: Conversation
     var content: String
     var supportsForms: Bool? = nil
     var formDraft: ChatFormInput? = nil
@@ -46,12 +25,6 @@ nonisolated struct ChatFormFields: Codable, Equatable {
     var start: String?
     var end: String?
     var location: String?
-    var name: String?
-    var groupId: Int?
-    var weekdays: [Int]?
-    var medication: Bool?
-    var dueTime: String?
-    var untimed: Bool?
     var notes: String?
     var area: String?
     var goalId: Int?
@@ -70,12 +43,6 @@ nonisolated struct ChatFormFields: Codable, Equatable {
             case .start: try values.encode(start, forKey: key)
             case .end: try values.encode(end, forKey: key)
             case .location: try values.encode(location, forKey: key)
-            case .name: try values.encode(name, forKey: key)
-            case .groupId: try values.encode(groupId, forKey: key)
-            case .weekdays: try values.encode(weekdays, forKey: key)
-            case .medication: try values.encode(medication, forKey: key)
-            case .dueTime: try values.encode(dueTime, forKey: key)
-            case .untimed: try values.encode(untimed, forKey: key)
             case .notes: try values.encode(notes, forKey: key)
             case .area: try values.encode(area, forKey: key)
             case .goalId: try values.encode(goalId, forKey: key)
@@ -90,7 +57,7 @@ nonisolated struct ChatFormFields: Codable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case title, start, end, location, name, groupId, weekdays, medication, dueTime, untimed
+        case title, start, end, location
         case notes, area, goalId, dueDate, dueAt, softDueDate, softDueAt, description, targetDate
     }
 }

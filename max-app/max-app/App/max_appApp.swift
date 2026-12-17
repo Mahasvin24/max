@@ -11,13 +11,12 @@ import SwiftUI
 struct max_appApp: App {
     @NSApplicationDelegateAdaptor(AppIconDelegate.self) private var appIconDelegate
 
-    // One app-owned timer survives opening and closing the popover.
-    @State private var breakTimerViewModel = BreakTimerViewModel()
+    @Environment(\.openWindow) private var openWindow
 
     var body: some Scene {
-        WindowGroup {
+        WindowGroup(id: "main") {
             ContentView()
-                .task { RoutineStore.shared.start() }
+                .onAppear { appIconDelegate.openMainWindow = { openWindow(id: "main") } }
                 .preferredColorScheme(.dark)
                 .tint(Color.accentColor)
         }
@@ -28,8 +27,13 @@ struct max_appApp: App {
         // Keep a bare template image label and the existing bundle identifier.
         // macOS owns its rendering; diagnostics are documented in AGENT.md.
         MenuBarExtra("Max", image: "LogoMark") {
-            BreakTimerMenuBarScreen(viewModel: breakTimerViewModel)
+            Button("Open Max") {
+                openWindow(id: "main")
+                NSApp.activate()
+            }
+            Button("Quit Max") { NSApp.terminate(nil) }
+                .keyboardShortcut("q")
         }
-        .menuBarExtraStyle(.window)
+
     }
 }

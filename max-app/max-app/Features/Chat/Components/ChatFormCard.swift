@@ -8,12 +8,11 @@ struct ChatFormCard: View {
     private var fields: ChatFormFields { model.fields(for: form) }
     private var editable: Bool { form.state == "draft" && !model.isSending && !model.isSubmittingForm }
     static func supports(_ kind: String) -> Bool {
-        ["calendar_event", "routine_habit", "task", "goal"].contains(kind)
+        ["calendar_event", "task", "goal"].contains(kind)
     }
 
     private var item: String {
         switch form.kind {
-        case "routine_habit": "habit"
         case "task": "task"
         case "goal": "goal"
         default: "event"
@@ -22,7 +21,6 @@ struct ChatFormCard: View {
 
     private var symbol: String {
         switch form.kind {
-        case "routine_habit": "checklist"
         case "task": "checkmark.square"
         case "goal": "target"
         default: "calendar"
@@ -30,15 +28,12 @@ struct ChatFormCard: View {
     }
 
     private var valid: Bool {
-        let name = form.kind == "routine_habit" ? fields.name : fields.title
+        let name = fields.title
         guard let name, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
         switch form.kind {
-        case "routine_habit":
-            return fields.groupId != nil && !(fields.weekdays ?? []).isEmpty
-                && (fields.untimed == true || fields.dueTime != nil)
         case "calendar_event":
-            guard let start = fields.start.flatMap(RoutineDate.parse),
-                  let end = fields.end.flatMap(RoutineDate.parse) else { return false }
+            guard let start = fields.start.flatMap(MaxDate.parse),
+                  let end = fields.end.flatMap(MaxDate.parse) else { return false }
             return start < end
         default:
             return true
@@ -53,8 +48,8 @@ struct ChatFormCard: View {
                 .accessibilityAddTraits(.isHeader)
 
             if form.state == "created" {
-                Text(fields.title ?? fields.name ?? item.capitalized)
-                if let start = fields.start.flatMap(RoutineDate.parse) {
+                Text(fields.title ?? item.capitalized)
+                if let start = fields.start.flatMap(MaxDate.parse) {
                     Text(start, format: .dateTime.month().day().hour().minute())
                         .foregroundStyle(.secondary)
                 }
@@ -62,7 +57,6 @@ struct ChatFormCard: View {
                 if form.state == "draft" {
                     VStack(alignment: .leading, spacing: 12) {
                         switch form.kind {
-                        case "routine_habit": habitFields
                         case "goal": goalFields
                         case "task": taskFields
                         default: eventFields
@@ -79,8 +73,8 @@ struct ChatFormCard: View {
                         .foregroundStyle(.secondary)
                         .accessibilityAddTraits(.updatesFrequently)
                 }
-                if let start = fields.start.flatMap(RoutineDate.parse),
-                   let end = fields.end.flatMap(RoutineDate.parse), end <= start {
+                if let start = fields.start.flatMap(MaxDate.parse),
+                   let end = fields.end.flatMap(MaxDate.parse), end <= start {
                     Text("Choose an end time after the start.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
@@ -122,53 +116,6 @@ struct ChatFormCard: View {
         }
     }
 
-    private var habitFields: some View {
-        Group {
-            labeledField("Habit name", key: \.name)
-            optionsPicker("Routine", empty: "Choose a routine", key: \.groupId)
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Repeat on").font(.caption).foregroundStyle(.secondary)
-                let days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 47))], spacing: 6) {
-                    ForEach(days.indices, id: \.self) { day in
-                        let selected = (fields.weekdays ?? []).contains(day)
-                        Button(String(days[day].prefix(3))) {
-                            var values = Set(fields.weekdays ?? [])
-                            if selected { values.remove(day) } else { values.insert(day) }
-                            setField(\.weekdays, to: values.sorted())
-                        }
-                        .buttonStyle(.bordered)
-                        .accessibilityLabel(days[day])
-                        .accessibilityAddTraits(selected ? .isSelected : [])
-                        .foregroundStyle(selected ? Color.primary : Color.secondary)
-                        .background(selected ? Color.primary.opacity(0.15) : .clear, in: .rect(cornerRadius: 6))
-                    }
-                }
-            }
-            Toggle("No completion target", isOn: Binding(
-                get: { fields.untimed == true },
-                set: { untimed in
-                    var updated = fields
-                    updated.untimed = untimed
-                    if untimed { updated.dueTime = nil }
-                    model.editForm(form, fields: updated)
-                }))
-            if fields.untimed != true {
-                if fields.dueTime != nil {
-                    DatePicker("Complete by", selection: Binding(get: { clockDate },
-                        set: { setField(\.dueTime, to: clockFormatter.string(from: $0)) }),
-                        displayedComponents: .hourAndMinute)
-                } else {
-                    Button("Set completion time") {
-                        setField(\.dueTime, to: clockFormatter.string(from: .now))
-                    }
-                }
-            }
-            Toggle("Medication habit", isOn: Binding(get: { fields.medication == true },
-                                                    set: { setField(\.medication, to: $0) }))
-        }
-    }
-
     private var taskFields: some View {
         Group {
             labeledField("Area", key: \.area)
@@ -190,7 +137,7 @@ struct ChatFormCard: View {
             Button("Set exact \(label.lowercased())") {
                 var updated = fields
                 let date = fields[keyPath: day].flatMap(dayFormatter.date(from:))
-                updated[keyPath: instant] = RoutineDate.stamp(date ?? .now)
+                updated[keyPath: instant] = MaxDate.stamp(date ?? .now)
                 updated[keyPath: day] = nil
                 model.editForm(form, fields: updated)
             }
@@ -218,18 +165,6 @@ struct ChatFormCard: View {
                 Text(option.name).tag(Optional(option.id))
             }
         }
-    }
-
-    private var clockFormatter: DateFormatter {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = zone
-        formatter.dateFormat = "HH:mm"
-        return formatter
-    }
-
-    private var clockDate: Date {
-        fields.dueTime.flatMap(clockFormatter.date(from:)) ?? .now
     }
 
     private var dayFormatter: DateFormatter {
@@ -267,15 +202,15 @@ struct ChatFormCard: View {
 
     private func dateField(_ title: String, action: String, key: WritableKeyPath<ChatFormFields, String?>) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            if fields[keyPath: key].flatMap(RoutineDate.parse) != nil {
+            if fields[keyPath: key].flatMap(MaxDate.parse) != nil {
                 DatePicker(title, selection: Binding(
-                    get: { fields[keyPath: key].flatMap(RoutineDate.parse) ?? .now },
-                    set: { change(key, to: RoutineDate.stamp($0)) }
+                    get: { fields[keyPath: key].flatMap(MaxDate.parse) ?? .now },
+                    set: { change(key, to: MaxDate.stamp($0)) }
                 ))
             } else {
                 Button(action) {
-                    let reference = fields.start.flatMap(RoutineDate.parse) ?? .now
-                    change(key, to: RoutineDate.stamp(key == \.end ? reference.addingTimeInterval(3600) : reference))
+                    let reference = fields.start.flatMap(MaxDate.parse) ?? .now
+                    change(key, to: MaxDate.stamp(key == \.end ? reference.addingTimeInterval(3600) : reference))
                 }
             }
         }

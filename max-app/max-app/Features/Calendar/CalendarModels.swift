@@ -159,8 +159,8 @@ extension APIClient {
 
         static func events(start: Date, end: Date) async throws -> [TrialEvent] {
             let result: TrialItems<TrialEvent> = try await APIClient.request(.get, "/calendar", query: [
-                URLQueryItem(name: "start", value: RoutineDate.stamp(start)),
-                URLQueryItem(name: "end", value: RoutineDate.stamp(end))
+                URLQueryItem(name: "start", value: MaxDate.stamp(start)),
+                URLQueryItem(name: "end", value: MaxDate.stamp(end))
             ])
             return result.items
         }
@@ -177,7 +177,7 @@ extension APIClient {
         static func attendance(_ event: String, observedAt: Date, source: String, status: String) async throws {
             let escaped = event.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? event
             let _: Attendance = try await APIClient.request(.put, "/calendar/events/\(escaped)/attendance",
-                body: Attendance(observedAt: RoutineDate.stamp(observedAt), source: source, status: status))
+                body: Attendance(observedAt: MaxDate.stamp(observedAt), source: source, status: status))
         }
     }
 }

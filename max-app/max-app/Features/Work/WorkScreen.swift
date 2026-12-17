@@ -10,6 +10,7 @@ struct WorkScreen: View {
     var showsGoals = true
     @Environment(\.scenePhase) private var scenePhase
     @State private var editor: EditorRequest?
+    @State private var showsTrends = false
 
     private struct EditorRequest: Identifiable {
         let id = UUID()
@@ -21,6 +22,7 @@ struct WorkScreen: View {
             HStack(alignment: .top, spacing: AppSpacing.m) {
                 WorkspaceTitle(title: showsGoals ? "Goals" : "Tasks",
                                detail: showsGoals ? "Review goals and follow through on tasks." : nil)
+                Button("Trends") { showsTrends = true }
                 Button("Talk to Max", action: onTalkToMax)
                 Button("New Task", systemImage: "plus") { editor = EditorRequest(task: nil) }
                     .buttonStyle(.borderedProminent)
@@ -39,6 +41,13 @@ struct WorkScreen: View {
         .padding([.horizontal, .bottom], AppSpacing.xl)
         .foregroundStyle(Color.textPrimary)
         .background(Color.surface)
+        .sheet(isPresented: $showsTrends) {
+            VStack {
+                HStack { Spacer(); Button("Close") { showsTrends = false } }.padding()
+                TrendsScreen()
+            }
+            .frame(minWidth: 560, minHeight: 550)
+        }
         .sheet(item: $editor) { request in
             WorkTaskEditor(task: request.task, goals: store.goals, defaultGoal: store.selectedGoal?.id) { goalID in
                 if request.task == nil {
@@ -250,7 +259,7 @@ private struct WorkTaskRow: View {
             Button(action: onToggle) {
                 Image(systemName: task.status == "done" ? "checkmark.circle.fill" : task.status == "cancelled" ? "minus.circle" : "circle")
                     .font(AppFont.toolbarIcon)
-                    .foregroundStyle(task.status == "done" ? Color.routineCompleted : Color.textSecondary)
+                    .foregroundStyle(task.status == "done" ? Color.workCompleted : Color.textSecondary)
                     .frame(width: AppSpacing.iconButtonSize, height: AppSpacing.iconButtonSize)
             }
             .buttonStyle(.icon)
