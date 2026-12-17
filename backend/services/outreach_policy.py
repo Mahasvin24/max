@@ -1,9 +1,10 @@
 """Shared delivery eligibility for the scheduler and channel consumers."""
 import json
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from database import calendar, routines
+from services import task_insights
 
 
 def allowed(conn, row, now):
@@ -30,7 +31,7 @@ def allowed(conn, row, now):
     cache = conn.execute('SELECT refresh_token,synced_at FROM calendar_connection').fetchone()
     if cache['refresh_token'] and (not cache['synced_at'] or
             datetime.fromisoformat(cache['synced_at']) < now - timedelta(minutes=10)):
-        if row['kind'] in ('event', 'morning', 'weekly', 'checkin', 'followup'):
+        if row['kind'] in ('event', 'morning', 'weekly', 'checkin', 'followup', 'task_load'):
             return False
         if row['kind'] == 'routine' and not conn.execute(
                 "SELECT 1 FROM routine_decisions WHERE id=? AND kind!='checkin'", (row['reference'],)).fetchone():
@@ -48,6 +49,19 @@ def relevant(conn, row, now=None):
     if row['kind'] == 'task':
         task = conn.execute('SELECT status,due_date,due_at FROM work_tasks WHERE id=?', (row['reference'],)).fetchone()
         return task and task['status'] == 'open' and row['key'] == f"task:{row['reference']}:{task['due_at'] or task['due_date']}"
+    if row['kind'] == 'task_soft':
+        task = conn.execute('SELECT * FROM work_tasks WHERE id=?', (row['reference'],)).fetchone()
+        if not task or task['status'] != 'open':
+            return False
+        zone = ZoneInfo(routines.settings()['timezone'])
+        soft = task_insights.deadline(task, 'soft', zone)
+        hard = task_insights.deadline(task, 'hard', zone)
+        return bool(soft and (hard is None or soft < hard)
+                    and row['key'] == f"task_soft:{row['reference']}:{task['soft_due_at'] or task['soft_due_date']}")
+    if row['kind'] == 'task_load':
+        zone = ZoneInfo(routines.settings()['timezone'])
+        return task_insights.workload_count(conn, date.fromisoformat(row['reference']),
+                                            now or routines.now_utc(), zone) >= task_insights.WORKLOAD_THRESHOLD
     if row['kind'] == 'block':
         return conn.execute('''SELECT 1 FROM work_blocks b JOIN work_tasks t ON t.id=b.task_id
             WHERE b.id=? AND t.status='open' ''', (row['reference'],)).fetchone() is not None

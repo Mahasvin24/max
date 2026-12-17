@@ -81,7 +81,8 @@ def items(start, end):
         external.append({'kind': 'event', 'id': value['id'], 'title': value.get('summary', 'Untitled event'),
                          'starts_at': value['start'].get('dateTime') or value['start']['date'],
                          'ends_at': value['end'].get('dateTime') or value['end']['date'],
-                         'all_day': 'date' in value['start'], 'location': value.get('location'),
+                         'all_day': 'date' in value['start'], 'busy': value.get('transparency') != 'transparent',
+                         'location': value.get('location'),
                          'attendance': row['attendance'] or 'unknown'})
     return sorted(external + [{'kind': 'block', **dict(block)} for block in blocks],
                   key=lambda item: item['starts_at'])

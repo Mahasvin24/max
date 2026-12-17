@@ -1,5 +1,6 @@
 """Trial acceptance through Flask, fake providers, and a disposable SQLite database."""
 import os
+import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -11,8 +12,8 @@ os.environ.setdefault('ANTHROPIC_API_KEY', 'test-placeholder')
 import accountability
 import config
 import google_calendar
-from agent import llm
-from database import calendar, conversations, delivery, memory, messages, model_usage, routines
+from agent import llm, work_tools
+from database import calendar, conversations, delivery, memory, messages, model_usage, routines, work
 from database.helpers import _connection
 from main import create_app
 from test_work_chat import reply, text_stream
@@ -131,6 +132,58 @@ class TrialTests(TestCase):
             result = self.client.put('/internal/telegram/result/' + item['id'], json={'state': 'submitted'}, headers=self.bridge)
             self.assertEqual(result.status_code, 200)
         self.assertIsNone(self.client.post(url, headers=self.bridge).json['item'])
+
+    def test_workload_alert_counts_each_task_once_and_rechecks_before_sending(self):
+        tasks = work.create_tasks([{'title': f'Math108a - Action {n}', 'soft_due_date': '2030-01-08',
+                                    'due_date': '2030-01-09'} for n in range(3)])
+        workload = work_tools.execute('get_task_workload', '{}')
+        self.assertEqual(workload['daily_counts'], {'2030-01-08': 3})
+        key = 'task_load:2030-01-07'
+        accountability.schedule(NOW)
+        work.act('task', tasks[0]['id'], {'action': 'complete'})
+        accountability.route(NOW)
+        with _connection() as conn:
+            self.assertEqual(conn.execute('SELECT state FROM outreach WHERE key=?', (key,)).fetchone()[0],
+                             'cancelled')
+        work.act('task', tasks[0]['id'], {'action': 'reopen'})
+        for _ in range(2):
+            accountability.schedule(NOW)
+            accountability.route(NOW)
+        with _connection() as conn:
+            self.assertEqual(conn.execute('SELECT state FROM outreach WHERE key=?', (key,)).fetchone()[0],
+                             'submitted')
+            self.assertEqual(conn.execute("SELECT count(*) FROM outreach WHERE kind='task_load'").fetchone()[0], 1)
+
+    def test_task_time_suggestions_respect_busy_intervals_and_both_deadlines(self):
+        task = work.create('task', {'title': 'Research - Read a paper', 'soft_due_at': '2030-01-07T12:00:00Z',
+                                    'due_at': '2030-01-07T12:30:00Z'})
+        with _connection() as conn:
+            conn.execute("UPDATE calendar_connection SET refresh_token='fixture'")
+        calendar.write_sync([
+            {'id': 'class', 'start': {'dateTime': '2030-01-07T10:00:00Z'},
+             'end': {'dateTime': '2030-01-07T11:00:00Z'}},
+            {'id': 'optional', 'transparency': 'transparent', 'start': {'dateTime': '2030-01-07T11:00:00Z'},
+             'end': {'dateTime': '2030-01-07T12:00:00Z'}},
+        ], 'test', full=True)
+        draft = {'title': 'Reserve a slot', 'blocks': [{'task_id': task['id'],
+                 'starts_at': '2030-01-07T11:00:00Z', 'ends_at': '2030-01-07T11:30:00Z'}]}
+        plan = self.client.post('/plans', json=draft).json
+        self.assertEqual(self.client.post(f"/plans/{plan['id']}/confirm", json={'version': 1}).status_code, 200)
+        result = work_tools.execute('find_task_time', json.dumps({'task_id': task['id'], 'minutes': 60}))
+        self.assertEqual(result['calendar_coverage'], 'synced')
+        self.assertEqual(result['slots'], [{'starts_at': '2030-01-07T11:30:00+00:00',
+                                          'ends_at': '2030-01-07T12:30:00+00:00',
+                                          'meets_soft_deadline': False}])
+
+    def test_moving_a_soft_deadline_cancels_its_queued_notice(self):
+        task = work.create('task', {'title': 'Research - Take notes',
+                                    'soft_due_at': (NOW + timedelta(minutes=30)).isoformat()})
+        accountability.schedule(NOW)
+        work.update('task', task['id'], {'soft_due_at': (NOW + timedelta(hours=2)).isoformat()})
+        accountability.route(NOW)
+        with _connection() as conn:
+            rows = conn.execute("SELECT state FROM outreach WHERE kind='task_soft'").fetchall()
+        self.assertEqual([row['state'] for row in rows], ['cancelled'])
 
     def test_outage_reminders_and_quiet_hours(self):
         from zoneinfo import ZoneInfo

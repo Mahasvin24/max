@@ -22,7 +22,7 @@ CHECKIN_TOOL = {'type':'function','function':{
 def run_once():
     from agent.llm import run_tools
     from agent.routine_tools import TOOLS, context, execute
-    from agent import plan_tools, wake_tools
+    from agent import plan_tools, wake_tools, work_tools
     from database import wakeups
     from agent.turns import lock
     if not lock.acquire(blocking=False):
@@ -102,6 +102,8 @@ def run_once():
                     return decide(**values)
                 if name == 'get_progress':
                     return plan_tools.execute(name, arguments)
+                if name in work_tools.BACKGROUND_TOOLS:
+                    return work_tools.execute(name, arguments)
                 if name in ('get_routines','search_memory'):
                     return execute(name,arguments,config.MODEL)
                 if name in ('list_wakeups', 'get_wakeup'):
@@ -119,6 +121,7 @@ def run_once():
             tools.extend(t for t in wake_tools.TOOLS if t['function']['name'] != 'cancel_wakeup')
             if proactive.routed_delivery():
                 tools.extend(t for t in plan_tools.TOOLS if t['function']['name'] == 'get_progress')
+                tools.extend(t for t in work_tools.TOOLS if t['function']['name'] in work_tools.BACKGROUND_TOOLS)
             tools.append(CHECKIN_TOOL)
             run_tools([{'role':'system','content':wakeups.local_time(now) + ' ' + context()},
                        {'role':'user','content':
@@ -127,6 +130,7 @@ def run_once():
                         'Address the specific routine or promised follow-up if present; a heartbeat alone is not a reason to interrupt. '
                         'Without an eligible routine candidate, never use a heartbeat to bypass snoozes, untimed habits, or a bedtime cutoff. '
                         'Use fresh state and active memory. Query progress when assessing a goal or a sustained routine change. Pending means not submitted; requested only means submitted to macOS, not seen. '
+                        'For a task-related follow-up, check current task status and workload. Use task trends for recorded progress by area and task time suggestions when helping plan. Never promise a reservation. '
                         'Do not invent personal facts or treat proactive messages as user evidence. '
                         'Do not defer an unfinished obligation merely because a previous notification is pending. '
                         'Avoid repetitive generic check-ins. If the user recently answered, use that context. '

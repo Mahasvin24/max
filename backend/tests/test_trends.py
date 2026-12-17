@@ -1,6 +1,9 @@
 from datetime import timedelta
+import json
+from unittest.mock import patch
 
-from database import calendar, routines
+from agent import work_tools
+from database import calendar, routines, work
 from database.helpers import _connection
 import unittest
 
@@ -47,6 +50,30 @@ class TrendsTests(unittest.TestCase):
         self.assertEqual([(row['day'], row['action']) for row in records], [('2030-01-06', 'complete')])
         self.assertEqual(data['current_tasks'], [])
         self.assertEqual(self.client.get('/trends?days=15').status_code, 422)
+
+    def test_deadline_weeks_keep_past_deadlines_and_handle_imprecise_completion(self):
+        with patch.object(work, 'now', return_value='2030-01-01T10:00:00Z'):
+            records = work.create_tasks([
+                {'title': 'Math108a - Submit homework', 'soft_due_date': '2030-01-02', 'due_date': '2030-01-03'},
+                {'title': 'math108a - Submit quiz', 'due_at': '2030-01-04T14:00:00Z'},
+                {'title': 'Math108a - Review notes', 'due_date': '2030-01-06'},
+            ])
+        finished, timed, overdue = (record['id'] for record in records)
+        with patch.object(work, 'now', return_value='2030-01-05T10:00:00Z'):
+            work.act('task', finished, {'action': 'complete', 'reported_date': '2030-01-03'})
+            work.act('task', timed, {'action': 'complete', 'reported_date': '2030-01-04'})
+        with patch.object(work, 'now', return_value='2030-01-07T09:00:00Z'):
+            work.update('task', finished, {'area': 'Research', 'due_date': '2030-01-10'})
+            work.update('task', overdue, {'due_date': '2030-01-12'})
+
+        result = work_tools.execute('get_task_trends', json.dumps({'days': 7, 'area': 'math108a'}))
+        self.assertEqual(len(result['areas']), 1)
+        area = result['areas'][0]
+        self.assertEqual((area['created'], area['completions'], area['open'], area['hard_overdue']), (3, 2, 1, 0))
+        self.assertEqual(result['weeks'][0]['hard_due'], {'on_time': 1, 'missed': 1, 'unknown': 1})
+        self.assertEqual(result['weeks'][0]['soft_due'], {'on_time': 0, 'missed': 1, 'unknown': 0})
+        self.assertEqual(self.client.get('/trends?days=7').json['task_insights']['weeks'][0]['hard_due'],
+                         result['weeks'][0]['hard_due'])
 
     def test_attendance_snapshot_survives_cache_refresh(self):
         event = {'id': 'class', 'summary': 'Class', 'start': {'dateTime': NOW.isoformat()},

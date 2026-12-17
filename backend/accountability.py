@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 
 from database import calendar, delivery, progress, routines
 from database.helpers import _connection
-from services import outreach_policy
+from services import outreach_policy, task_insights
 
 
 def _enqueue(conn, key, kind, reference, ready, expires, text):
@@ -17,18 +17,29 @@ def system_wakes(now, start, end):
     settings = delivery.settings()
     items = calendar.items(routines.stamp(start - timedelta(hours=3)), routines.stamp(end + timedelta(minutes=30)))
     with _connection() as conn:
-        for task in conn.execute("SELECT * FROM work_tasks WHERE status='open' AND (due_at IS NOT NULL OR due_date IS NOT NULL)"):
+        for task in conn.execute("""SELECT * FROM work_tasks WHERE status='open'
+            AND coalesce(due_at,due_date,soft_due_at,soft_due_date) IS NOT NULL"""):
+            title = f"{task['area']} - {task['title']}" if task['area'] else task['title']
+            soft = task_insights.deadline(task, 'soft', zone)
+            hard = task_insights.deadline(task, 'hard', zone)
+            if soft and (hard is None or soft < hard):
+                ready = (soft - timedelta(minutes=30) if task['soft_due_at'] else
+                         datetime.combine(soft.date(), time(9), zone))
+                if start <= ready <= end and now < soft:
+                    yield (f"task_soft:{task['id']}:{task['soft_due_at'] or task['soft_due_date']}", 'task_soft',
+                           str(task['id']), ready, soft, f"Your target for “{title}” is coming up. Need help making time?")
+            if hard is None:
+                continue
             if task['due_at']:
-                due = datetime.fromisoformat(task['due_at'])
-                ready = due - timedelta(minutes=30)
-                expiry = due + timedelta(hours=2)
+                ready = hard - timedelta(minutes=30)
+                expiry = hard + timedelta(hours=2)
             else:
                 day = datetime.fromisoformat(task['due_date']).date()
                 ready = datetime.combine(day, time(9), zone)
                 expiry = datetime.combine(day + timedelta(days=1), time(), zone)
             if start <= ready <= end and now < expiry:
                 yield (f"task:{task['id']}:{task['due_at'] or task['due_date']}", 'task',
-                         str(task['id']), ready, expiry, f"How is “{task['title']}” going? It’s due soon.")
+                         str(task['id']), ready, expiry, f"How is “{title}” going? It’s due soon.")
         for item in items:
             if item.get('all_day'):
                 continue
@@ -45,7 +56,21 @@ def system_wakes(now, start, end):
                          f"How did “{item['title']}” go?")
     day = start.astimezone(zone).date()
     last_day = end.astimezone(zone).date()
+    workload_weeks = set()
     while day <= last_day:
+        weekday = day.weekday()
+        if weekday >= 4 or weekday <= 1:
+            week = task_insights.monday(day) + timedelta(days=7 if weekday >= 4 else 0)
+            ready = datetime.combine(day, time(9), zone)
+            expires = datetime.combine(week + timedelta(days=2), time(), zone)
+            if week not in workload_weeks and start <= ready <= end and now < expires:
+                with _connection() as conn:
+                    count = task_insights.workload_count(conn, week, max(now, ready), zone)
+                if count >= task_insights.WORKLOAD_THRESHOLD:
+                    workload_weeks.add(week)
+                    label = f"{week:%b} {week.day}"
+                    yield (f'task_load:{week}', 'task_load', week.isoformat(), ready, expires,
+                           f"Several tasks are coming due the week of {label}. Want help finding time for them?")
         weekly = settings['weekly_time'] if day.weekday() == settings['weekly_day'] else None
         for kind, clock, text in (
             ('morning', settings['morning'], 'What would you like to plan for today?'),
@@ -68,6 +93,10 @@ def schedule(now):
         conn.execute('BEGIN IMMEDIATE')
         wakeups.queue_reminders(conn, now)
         for key, kind, reference, ready, expires, text in candidates:
+            if kind == 'task_load':
+                # An unsent alert can become relevant again if new work is added.
+                conn.execute("""UPDATE outreach SET state='pending',attempted_at=NULL
+                    WHERE key=? AND state='cancelled' AND message_id IS NULL""", (key,))
             if kind == 'weekly' and not conn.execute('SELECT 1 FROM outreach WHERE key=?', (key,)).fetchone():
                 report = progress.report(now)
                 below = [habit['name'] for habit in report['routines']
