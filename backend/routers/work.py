@@ -1,10 +1,10 @@
 """Work HTTP boundary; all mutations use the same service as foreground tools."""
 from flask import Blueprint, request
 from pydantic import ValidationError
-from werkzeug.exceptions import NotFound, UnprocessableEntity
+from werkzeug.exceptions import Conflict, NotFound, UnprocessableEntity
 from database import work
 from http_validation import body
-from work_models import GoalCreate, GoalPatch, TaskCreate, TaskPatch, GoalAction, TaskAction
+from work_models import GoalCreate, GoalPatch, TaskCreate, TaskPatch, GoalAction, TaskAction, TaskSubmission
 
 router = Blueprint('work',__name__,url_prefix='/work')
 
@@ -14,6 +14,8 @@ def execute(fn,*args,**kwargs):
         return fn(*args,**kwargs)
     except work.WorkNotFound as error:
         raise NotFound(description=str(error)) from error
+    except work.WorkConflict as error:
+        raise Conflict(description=str(error)) from error
     except (ValueError,ValidationError) as error:
         raise UnprocessableEntity(description=str(error)) from error
 
@@ -26,6 +28,11 @@ def goals():
 @router.get('/tasks')
 def tasks():
     return execute(work.list_records,'task',request.args.to_dict())
+
+
+@router.get('/tasks/<int:identifier>')
+def task(identifier):
+    return execute(work.task, identifier)
 
 
 @router.get('/history')
@@ -43,6 +50,13 @@ def create_goal(body):
 @body(TaskCreate)
 def create_task(body):
     return execute(work.create,'task',body.model_dump(mode='json')),201
+
+
+@router.post('/tasks/batch')
+@body(TaskSubmission)
+def create_tasks(body):
+    values = body.model_dump(mode='json')
+    return {'items': execute(work.create_tasks, values['tasks'], request_id=values['request_id'])}, 201
 
 
 @router.patch('/goals/<int:identifier>')

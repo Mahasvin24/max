@@ -96,7 +96,8 @@ def confirmation(latest):
 def review_text(plan):
     draft = plan['draft']
     lines = [f"**{draft['title']} · Plan {plan['id']} v{plan['version']}**"]
-    labels = {'target_date': 'target date', 'due_date': 'due date', 'due_at': 'deadline',
+    labels = {'target_date': 'target date', 'due_date': 'hard deadline', 'due_at': 'hard deadline time',
+              'area': 'area', 'soft_due_date': 'soft deadline', 'soft_due_at': 'soft deadline time',
               'goal_id': 'goal', 'description': 'description', 'notes': 'notes', 'title': 'title'}
 
     def fields(values):

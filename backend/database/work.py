@@ -1,11 +1,18 @@
-"""Durable goals/tasks and atomic, append-only work history. No scheduling."""
+"""Durable goals/tasks and atomic, append-only work history."""
+import hashlib
 import json
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from .helpers import _connection
-from work_models import GoalCreate, GoalPatch, TaskCreate, TaskPatch, GoalAction, TaskAction, WorkQuery, HistoryQuery
+from work_models import (GoalCreate, GoalPatch, TaskCreate, TaskPatch, GoalAction, TaskAction,
+                         WorkQuery, HistoryQuery, area_key, deadline_cutoff)
 
 
 class WorkNotFound(ValueError):
+    pass
+
+
+class WorkConflict(ValueError):
     pass
 
 
@@ -24,7 +31,7 @@ def initialize():
         CREATE TABLE IF NOT EXISTS work_tasks (
             id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL,
             notes TEXT NOT NULL DEFAULT '', goal_id INTEGER REFERENCES work_goals(id),
-            due_date TEXT, due_at TEXT,
+            due_date TEXT, due_at TEXT, area TEXT, soft_due_date TEXT, soft_due_at TEXT,
             status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','done','cancelled')),
             completed_on TEXT, completed_at TEXT,
             created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
@@ -38,7 +45,14 @@ def initialize():
             source_message_id INTEGER REFERENCES messages(id) ON DELETE SET NULL);
         CREATE INDEX IF NOT EXISTS work_tasks_goal ON work_tasks(goal_id,status,id);
         CREATE INDEX IF NOT EXISTS work_history_entity ON work_history(entity_type,entity_id,id);
+        CREATE TABLE IF NOT EXISTS work_task_submissions (
+            request_id TEXT PRIMARY KEY, input_hash TEXT NOT NULL, task_ids TEXT NOT NULL);
         ''')
+        c.execute('BEGIN IMMEDIATE')
+        columns = {column['name'] for column in c.execute('PRAGMA table_info(work_tasks)')}
+        for column in ('area', 'soft_due_date', 'soft_due_at'):
+            if column not in columns:
+                c.execute(f'ALTER TABLE work_tasks ADD COLUMN {column} TEXT')
 
 
 def _table(kind):
@@ -83,9 +97,25 @@ def _association(c, values):
             raise ValueError('Associated goal does not exist')
 
 
+def _validate_task(c, values):
+    _association(c, values)
+    if not (values['soft_due_date'] or values['soft_due_at']) or not (values['due_date'] or values['due_at']):
+        return
+    zone = ZoneInfo(c.execute('SELECT timezone FROM routine_settings').fetchone()['timezone'])
+    soft = deadline_cutoff(values['soft_due_date'], values['soft_due_at'], zone)
+    hard = deadline_cutoff(values['due_date'], values['due_at'], zone)
+    if soft > hard:
+        raise ValueError('The soft deadline must be on or before the hard deadline')
+
+
+def task(identifier):
+    with _connection() as c:
+        return _get(c, 'task', identifier)
+
+
 def _create(c, kind, values, origin, source_message_id):
     if kind == 'task':
-        _association(c,values)
+        _validate_task(c, values)
     at = now()
     fields = list(values)
     marks = ','.join('?' for _ in fields)
@@ -104,15 +134,24 @@ def create(kind, values, *, origin='app', source_message_id=None):
         return _create(c,kind,values,origin,source_message_id)
 
 
-def create_tasks(items, *, origin='app', source_message_id=None):
+def create_tasks(items, *, origin='app', source_message_id=None, request_id=None):
     if not isinstance(items,list) or not 1 <= len(items) <= 20:
         raise ValueError('Supply between 1 and 20 tasks')
     values = [TaskCreate.model_validate(item).model_dump(mode='json') for item in items]
     with _connection() as c:
         c.execute('BEGIN IMMEDIATE')
-        for item in values:
-            _association(c,item)
-        return [_create(c,'task',item,origin,source_message_id) for item in values]
+        if request_id is not None:
+            fingerprint = hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()
+            receipt = c.execute('SELECT * FROM work_task_submissions WHERE request_id=?', (request_id,)).fetchone()
+            if receipt:
+                if receipt['input_hash'] != fingerprint:
+                    raise WorkConflict('This form already saved tasks with different details. Close it and review the saved tasks.')
+                return [_get(c, 'task', identifier) for identifier in json.loads(receipt['task_ids'])]
+        tasks = [_create(c,'task',item,origin,source_message_id) for item in values]
+        if request_id is not None:
+            c.execute('INSERT INTO work_task_submissions VALUES(?,?,?)',
+                      (request_id, fingerprint, json.dumps([task['id'] for task in tasks])))
+        return tasks
 
 
 def update(kind, identifier, values, *, origin='app', source_message_id=None):
@@ -130,7 +169,7 @@ def update_in_transaction(c, kind, identifier, patch, origin, source_message_id)
     merged.update(patch)
     (GoalCreate if kind=='goal' else TaskCreate).model_validate(merged)
     if kind == 'task':
-        _association(c,merged)
+        _validate_task(c, merged)
     changes = {key:{'before':old[key],'after':value} for key,value in patch.items() if old[key] != value}
     if changes:
         at = now()
@@ -169,8 +208,8 @@ def list_records(kind, values=None):
     status = query.status or valid[0]
     if status not in (*valid,'all'):
         raise ValueError('Invalid status filter')
-    if kind=='goal' and query.goal_id is not None:
-        raise ValueError('goal_id is a task filter')
+    if kind=='goal' and (query.goal_id is not None or query.area is not None):
+        raise ValueError('goal_id and area are task filters')
     where, args = [], []
     if status != 'all':
         where.append('status=?'); args.append(status)
@@ -182,10 +221,15 @@ def list_records(kind, values=None):
         where.append('goal_id=?'); args.append(query.goal_id)
     if query.query:
         # instr treats user input literally, not as LIKE wildcard syntax.
-        where.append(f"(instr(lower(title),lower(?))>0 OR instr(lower({'description' if kind=='goal' else 'notes'}),lower(?))>0)")
+        title = "coalesce(area || ' - ', '') || title" if kind == 'task' else 'title'
+        where.append(f"(instr(lower({title}),lower(?))>0 OR instr(lower({'description' if kind=='goal' else 'notes'}),lower(?))>0)")
         args.extend([query.query,query.query])
+    if query.area is not None:
+        where.append('area_key(area)=?')
+        args.append(area_key(query.area))
     sql_where = ' WHERE '+' AND '.join(where) if where else ''
     with _connection() as c:
+        c.create_function('area_key', 1, area_key, deterministic=True)
         if kind=='task' and isinstance(query.goal_id,int):
             _get(c,'goal',query.goal_id)
         total = c.execute(f'SELECT COUNT(*) FROM {_table(kind)}'+sql_where,args).fetchone()[0]

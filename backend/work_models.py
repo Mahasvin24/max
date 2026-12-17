@@ -1,6 +1,7 @@
 """Validation shared by the work API and foreground agent tools."""
-from datetime import date, datetime, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Literal
+from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator, field_validator
 
 
@@ -30,13 +31,15 @@ class GoalPatch(WorkInput):
 class DeadlineInput(WorkInput):
     due_date: date | None = None
     due_at: datetime | None = None
+    soft_due_date: date | None = None
+    soft_due_at: datetime | None = None
 
-    @field_validator('due_at')
+    @field_validator('due_at', 'soft_due_at')
     @classmethod
-    def aware_deadline(cls, value):
+    def aware_deadline(cls, value, info):
         if value is not None:
             if value.utcoffset() is None:
-                raise ValueError('due_at needs a timezone offset; use due_date for a date-only deadline')
+                raise ValueError(f'{info.field_name} needs a timezone offset')
             return value.astimezone(timezone.utc)
         return value
 
@@ -44,16 +47,57 @@ class DeadlineInput(WorkInput):
     def one_deadline(self):
         if self.due_date is not None and self.due_at is not None:
             raise ValueError('Use either due_date or due_at, not both')
+        if self.soft_due_date is not None and self.soft_due_at is not None:
+            raise ValueError('Use either soft_due_date or soft_due_at, not both')
         return self
 
 
-class TaskCreate(DeadlineInput):
+def deadline_cutoff(day, instant, zone):
+    if instant:
+        return datetime.fromisoformat(instant)
+    if day:
+        # A calendar date ends at the next local midnight, including on DST transitions.
+        return datetime.combine(date.fromisoformat(day), time.max, zone)
+    return None
+
+
+def area_key(area):
+    return ' '.join(area.split()).casefold() if area else None
+
+
+class TaskInput(DeadlineInput):
+    area: str | None = Field(default=None, min_length=1, max_length=80)
+
+    @field_validator('area', mode='before')
+    @classmethod
+    def normalize_area(cls, value):
+        return ' '.join(value.split()) if isinstance(value, str) else value
+
+
+class TaskCreate(TaskInput):
     title: str = Field(min_length=1, max_length=200)
     notes: str = Field(default='', max_length=4000)
     goal_id: int | None = Field(default=None, gt=0)
 
+    @model_validator(mode='before')
+    @classmethod
+    def split_area_and_action(cls, values):
+        if isinstance(values, dict) and 'area' not in values and isinstance(values.get('title'), str):
+            area, separator, action = values['title'].partition(' - ')
+            if separator and area.strip() and action.strip():
+                return values | {'area': area, 'title': action}
+        return values
 
-class TaskPatch(DeadlineInput):
+
+class TaskBatch(WorkInput):
+    tasks: list[TaskCreate] = Field(min_length=1, max_length=20)
+
+
+class TaskSubmission(TaskBatch):
+    request_id: UUID | None = None
+
+
+class TaskPatch(TaskInput):
     title: str | None = Field(default=None, min_length=1, max_length=200)
     notes: str | None = Field(default=None, max_length=4000)
     goal_id: int | None = Field(default=None, gt=0)
@@ -99,6 +143,7 @@ class TaskAction(ReportedTime):
 class WorkQuery(WorkInput):
     status: str | None = None
     goal_id: int | Literal['none'] | None = None
+    area: str | None = Field(default=None, min_length=1, max_length=80)
     query: str = Field(default='', max_length=200)
     limit: int = Field(default=50, ge=1, le=100)
     offset: int = Field(default=0, ge=0)

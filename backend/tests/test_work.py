@@ -51,6 +51,35 @@ class WorkTests(unittest.TestCase):
         self.assertEqual(messages.list_for_conversation(conversation['conversation_id'])[0]['id'],message['id'])
         self.assertEqual(routines.snapshot()['habits'][0]['id'],habit['id'])
 
+    def test_task_fields_migrate_and_batch_validation_is_atomic(self):
+        old = self.task(due_date='2030-01-10')
+        with _connection() as conn:
+            for column in ('area', 'soft_due_date', 'soft_due_at'):
+                conn.execute(f'ALTER TABLE work_tasks DROP COLUMN {column}')
+        self.client = create_app().test_client()
+        route = f"/work/tasks/{old['id']}"
+        record = self.client.get(route).json
+        self.assertEqual((record['created_at'], record['due_date'], record['area'], record['soft_due_date']),
+                         (old['created_at'], '2030-01-10', None, None))
+        changes = {'area': '  Math108a ', 'soft_due_date': '2030-01-08'}
+        self.assertEqual(self.client.patch(route, json=changes).status_code, 200)
+        self.assertEqual(self.client.get('/work/tasks?area=math108a').json['total'], 1)
+
+        first = {'title': 'Research - Find a question', 'soft_due_date': '2030-01-09'}
+        invalid = {'title': 'Research - Read the paper', 'due_date': '2030-01-10', 'soft_due_date': '2030-01-11'}
+        self.assertEqual(self.client.post('/work/tasks/batch', json={'tasks': [first, invalid]}).status_code, 422)
+        self.assertEqual(self.client.get('/work/tasks').json['total'], 1)
+        second = invalid | {'soft_due_date': None}
+        submission = {'tasks': [first, second], 'request_id': '6296cb51-4ce3-462e-bf7a-56d48f273fa6'}
+        response = self.client.post('/work/tasks/batch', json=submission)
+        self.assertEqual(response.status_code, 201, response.text)
+        self.assertEqual([(item['area'], item['title']) for item in response.json['items']],
+                         [('Research', 'Find a question'), ('Research', 'Read the paper')])
+        self.assertEqual(self.client.post('/work/tasks/batch', json=submission).json, response.json)
+        conflict = self.client.post('/work/tasks/batch', json=submission | {'tasks': [second]})
+        self.assertEqual(conflict.status_code, 409)
+        self.assertEqual(self.client.get('/work/tasks').json['total'], 3)
+
     def test_api_create_update_filters_pagination_counts_and_search(self):
         response=self.client.post('/work/goals',json=dict(title=' Semester ',description='Writing',target_date='2030-01-31'))
         self.assertEqual(response.status_code,201)

@@ -33,10 +33,13 @@ class HabitFields(WorkInput):
 
 
 class TaskFields(WorkInput):
+    area: str | None = Field(default=None, max_length=80)
     title: str | None = Field(default=None, max_length=200)
     notes: str | None = Field(default=None, max_length=4000)
     due_date: date | None = None
     due_at: AwareDatetime | None = None
+    soft_due_date: date | None = None
+    soft_due_at: AwareDatetime | None = None
     goal_id: int | None = Field(default=None, gt=0)
 
 
