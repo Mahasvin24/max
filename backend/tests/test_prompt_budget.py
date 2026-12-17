@@ -1,79 +1,82 @@
 from types import SimpleNamespace
 from unittest import TestCase
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import test_trial
-from agent import llm
-from database import conversations, memory, messages
-from test_work_chat import reply, text_stream
+from agent import llm, tool_registry
+from features.chat import conversations, memory, messages
+from test_work_chat import reply
+
+
+def answer(text):
+    return SimpleNamespace(content=[SimpleNamespace(type='text', text=text)], stop_reason='end_turn')
 
 
 class PromptBudgetTests(TestCase):
     setUp = test_trial.TrialTests.setUp
 
-    def test_greeting_uses_one_small_request_without_tools_or_history(self):
-        provider = MagicMock()
-        create = provider.with_options.return_value.messages.create
-        create.return_value = text_stream('Hi!')
-        history = [{'role': 'user', 'content': 'Old discussion ' * 500}] * 30
-        history.append({'role': 'user', 'content': 'Hi Max'})
-        with patch.object(llm, 'client', provider):
-            self.assertEqual(''.join(llm.message(history)), 'Hi!')
-        create.assert_called_once()
-        self.assertNotIn('tools', create.call_args.kwargs)
-        self.assertEqual(create.call_args.kwargs['messages'], [{'role': 'user', 'content': 'Hi Max'}])
+    def test_shortlist_routes_common_requests_to_allowed_tools(self):
+        entries = tool_registry.catalog(forms=True)
+        fixtures = {
+            'Hello Max': set(),
+            'Did I finish my homework task?': {'get_task'},
+            'Reschedule my meeting': {'list_calendar', 'propose_calendar_move'},
+            'Update the hard deadline on my task': {'list_tasks', 'update_task'},
+        }
+        core = {name for name, item in entries.items() if item.owner in tool_registry.ALWAYS}
+        for text, expected in fixtures.items():
+            with self.subTest(text=text):
+                names = {item['function']['name'] for item in tool_registry.initial(text, entries)}
+                self.assertTrue(expected <= names - core)
+                self.assertLessEqual(len(names - core), 5)
+                self.assertTrue(core <= names)
+                if not expected:
+                    self.assertEqual(names, core)
+        for text, name in (('forget my old address', 'forget_context'),
+                           ('snooze this task until tomorrow', 'snooze_task_wakeups')):
+            self.assertIn(name, {item['function']['name'] for item in tool_registry.initial(text, entries)})
+        background = tool_registry.catalog(background=True)
+        tools = tool_registry.initial('write a task', background)
+        tool_registry.widen({'query': 'create task action complete goal'}, tools, background)
+        self.assertNotIn('task_action', {t['function']['name'] for t in tools})
 
-    def test_reply_after_tool_resolution_does_not_call_provider_again(self):
-        provider = MagicMock()
-        create = provider.with_options.return_value.messages.create
-        create.side_effect = [
-            reply('load_tools', {'names': ['list_goals']}, 'load'),
-            reply('list_goals', {}),
-            SimpleNamespace(content=[SimpleNamespace(type='text', text='No goals yet.')], stop_reason='end_turn'),
-        ]
-        with patch.object(llm, 'client', provider):
-            self.assertEqual(''.join(llm.message([{'role': 'user', 'content': 'What are my goals?'}])),
+    def test_reply_uses_one_provider_call_after_tool_discovery(self):
+        with patch.object(llm, 'client') as provider:
+            create = provider.with_options.return_value.messages.create
+            create.side_effect = [
+                reply('search_tools', {'query': 'list goals'}, 'find'),
+                reply('list_goals', {}),
+                answer('No goals yet.'),
+            ]
+            self.assertEqual(''.join(llm.message([{'role': 'user', 'content': 'How are things going?'}])),
                              'No goals yet.')
-        self.assertEqual(create.call_count, 3)
-        self.assertEqual([tool['name'] for tool in create.call_args_list[0].kwargs['tools']], ['load_tools'])
-        self.assertEqual([tool['name'] for tool in create.call_args.kwargs['tools']], ['load_tools', 'list_goals'])
+            self.assertEqual(create.call_count, 3)
+            self.assertNotIn('list_goals', {t['name'] for t in create.call_args_list[0].kwargs['tools']})
+            self.assertIn('list_goals', {t['name'] for t in create.call_args.kwargs['tools']})
 
-    def test_saved_feedback_reaches_fresh_chat_and_respects_correction_and_forgetting(self):
-        provider = MagicMock()
-        create = provider.with_options.return_value.messages.create
+    def test_saved_feedback_reaches_chat_and_respects_correction_and_forgetting(self):
         thread = conversations.resolve()
         feedback = messages.create(thread, 'user', 'From now on skip the pep talk.')
         preference = {'fact': 'Skip the pep talk.', 'kind': 'long_term', 'topic': 'communication:encouragement'}
-        create.side_effect = [
-            reply('load_tools', {'names': ['remember_context']}, 'load'),
-            reply('remember_context', preference),
-            SimpleNamespace(content=[SimpleNamespace(type='text', text='Got it.')], stop_reason='end_turn'),
-        ]
-        with patch.object(llm, 'client', provider):
+        with patch.object(llm, 'client') as provider:
+            create = provider.with_options.return_value.messages.create
+            create.side_effect = [reply('remember_context', preference), answer('Got it.')]
             self.assertEqual(''.join(llm.message([feedback])), 'Got it.')
+        saved = memory.list_memories()[0]
 
-        self.assertEqual(len(memory.communication_preferences()), 1)
-        saved = memory.communication_preferences()[0]
-        memory.save({'fact': 'Unrelated fact'}, source_message_id=feedback['id'])
-        memory.save({'fact': 'Unsourced style', 'topic': 'communication:detail'})
-
-        def fresh_system():
-            create.side_effect = None
-            create.return_value = text_stream('Hey.')
-            create.reset_mock()
-            with patch.object(llm, 'client', provider):
+        def fresh_prompt():
+            with patch.object(llm, 'client') as provider:
+                create = provider.with_options.return_value.messages.create
+                create.return_value = answer('Hey.')
                 self.assertEqual(''.join(llm.message([{'role': 'user', 'content': 'Hey'}])), 'Hey.')
-            create.assert_called_once()
-            return create.call_args.kwargs['system']
+                create.assert_called_once()
+                return create.call_args.kwargs['system']
 
-        system = fresh_system()
-        self.assertIn('Skip the pep talk.', system)
-        self.assertNotIn('Unrelated fact', system)
-        self.assertNotIn('Unsourced style', system)
+        self.assertIn('Skip the pep talk.', fresh_prompt())
         correction = messages.create(thread, 'user', 'Short encouragement is fine.')
         memory.save(preference | {'fact': 'Short encouragement is fine.'}, saved['id'], source_message_id=correction['id'])
-        system = fresh_system()
+        system = fresh_prompt()
         self.assertIn('Short encouragement is fine.', system)
         self.assertNotIn('Skip the pep talk.', system)
         memory.forget(saved['id'])
-        self.assertNotIn('Saved communication preferences', fresh_system())
+        self.assertNotIn('Saved communication preferences', fresh_prompt())

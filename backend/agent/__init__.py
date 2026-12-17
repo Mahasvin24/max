@@ -1,1 +1,1 @@
-from . import llm
+"""Model transport and tool discovery."""

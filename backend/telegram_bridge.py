@@ -90,7 +90,7 @@ def run(chat_id):
             for update in updates:
                 message = private_message(update)
                 if message and message[0] == chat_id and message[1] and not message[1].startswith('/start'):
-                    bridge('inbound', {'id': f'{bot_id}:{update["update_id"]}', 'text': message[1][:8000]}, timeout=180)
+                    bridge('inbound', {'id': f'{bot_id}:{update["update_id"]}', 'text': message[1][:8000], 'sent_at': update['message']['date']}, timeout=180)
                 offset = update['update_id'] + 1
             deliver(chat_id)
         except RuntimeError as error:

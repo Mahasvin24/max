@@ -2,9 +2,7 @@
 
 ## Ownership
 
-- `backend/` is Mahasvin's to write. Review it, point at problems, suggest diffs in
-  chat — but don't edit the files.
-- `max-app/` is yours to write directly.
+- Application changes may include the backend and both Swift targets when authorized by the user.
 
 ## Scope
 
@@ -58,11 +56,7 @@ importantly, the one thing that method cannot check.
 
 ## Backend streaming invariant
 
-`backend/routers/chat.py` iterates the value returned by
-`agent.llm.message()` as raw Groq `ChatCompletionChunk` objects and reads
-`chunk.choices[0].delta.content`. Keep `message()` returning
-`client.chat.completions.create(..., stream=True)` directly unless the router is
-changed in the same tested patch. An unfinished `AgentStream` wrapper committed
-in `0432e38` broke that contract. Verify changes with a fake-chunk `/messages`
-SSE integration test against a temporary SQLite database. Last verified:
-2026-09-26.
+The Claude transport resolves tool calls from complete JSON and yields text to
+the Flask route. The route writes the shared user message before the SSE
+`accepted` event and writes the assistant reply before `done`. Verify with
+`backend/tests/test_flask_deployment.py` and `backend/tests/test_work_chat.py`.

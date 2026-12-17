@@ -12,7 +12,7 @@ os.environ.setdefault('ANTHROPIC_API_KEY', 'test-placeholder')
 
 import config
 from agent import llm
-from database import conversations, messages
+from features.chat import conversations, messages
 from main import create_app
 
 
@@ -40,7 +40,7 @@ with patch('asyncio.create_task', side_effect=AssertionError('web started worker
 assert application.test_client().get('/health').json == {'status': 'ok'}
 assert 'laya' not in sys.modules
 assert 'torch' not in sys.modules
-assert 'routine_worker' not in sys.modules
+assert 'worker' not in sys.modules
 '''], cwd=self.directory.name, env=environment, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
 
@@ -65,44 +65,37 @@ if acquired:
         self.assertEqual(attempt(), 'True')
 
     def test_query_and_json_validation(self):
-        for url in ('/messages?conversation_id=nope', '/messages?limit=101',
-                    '/messages?before_id=2&after_id=1', '/routines/memory?include_episodes=maybe'):
+        for url in ('/messages?limit=101', '/messages?before_id=2&after_id=1'):
             response = self.client.get(url)
             self.assertEqual(response.status_code, 422)
             self.assertIn('detail', response.json)
         for payload in (None, [], {}):
             response = self.client.post('/messages', json=payload)
             self.assertEqual(response.status_code, 422)
-        response = self.client.post('/routines/groups', data='{', content_type='application/json')
+        response = self.client.post('/chat/forms/submit', data='{', content_type='application/json')
         self.assertEqual(response.status_code, 422)
-        response = self.client.get('/routines/memory?include_episodes=false')
+        response = self.client.get('/data/overview')
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self.client.get('/missing').status_code, 404)
 
     def test_shared_conversation_is_not_deletable(self):
-        conversation = conversations.shared_listing()[0]
-        identifier = conversation['conversation_id']
+        identifier = conversations.resolve()
         messages.create(identifier, 'user', 'Hello')
-        self.assertEqual(self.client.get('/conversations').json['count'], 1)
         self.assertEqual(self.client.get('/messages').json[0]['content'], 'Hello')
-        self.assertEqual(self.client.delete(f'/conversations?conversation_id={identifier}').status_code, 405)
-        response = self.client.post('/messages', json={
-            'conversation': conversation | {'conversation_id': identifier + 100}, 'content': 'Hello'})
-        self.assertEqual(response.status_code, 404)
+        self.assertEqual(self.client.delete('/messages').status_code, 405)
+        self.assertEqual(self.client.get('/conversations').status_code, 404)
 
-    def test_legacy_send_and_stream_persist_to_shared_timeline(self):
+    def test_send_and_stream_persist_to_shared_timeline(self):
         chunk = 'Hello\nthere'
         with patch.object(llm, 'message', return_value=iter([chunk])):
             response = self.client.post('/messages', json={
-                'conversation': dict(conversation_id=-1, title='', created_at='', updated_at=''),
                 'content': 'Hi'}, buffered=True)
         self.assertEqual(response.mimetype, 'text/event-stream')
         self.assertEqual(response.headers['X-Accel-Buffering'], 'no')
         self.assertIn('data: Hello\ndata: there\n\n', response.text)
         self.assertIn('event: done', response.text)
-        conversation = conversations.shared_listing()[0]
-        self.assertEqual(conversation['title'], 'Max')
-        self.assertEqual(messages.page(conversation['conversation_id'])[-1]['content'], chunk)
+        self.assertIn('event: accepted', response.text)
+        self.assertEqual(messages.page(conversations.resolve())[-1]['content'], chunk)
 
 
 if __name__ == '__main__':

@@ -4,10 +4,11 @@ from typing import Literal
 from flask import Blueprint, request
 from pydantic import AwareDatetime
 
-from database import calendar, routines
+from features.calendar import calendar, trends
+from database import settings
 from http_validation import body
-import google_calendar
-from work_models import WorkInput
+from features.calendar import google_calendar
+from features.work.work_models import WorkInput
 
 router = Blueprint('calendar', __name__)
 
@@ -28,13 +29,18 @@ def list_items():
     start = datetime.fromisoformat(request.args.get('start', ''))
     end = datetime.fromisoformat(request.args.get('end', ''))
     if start.utcoffset() is not None and end.utcoffset() is not None and start < end and (end - start).days <= 90:
-        return {'items': calendar.items(routines.stamp(start), routines.stamp(end))}
+        return {'items': calendar.items(settings.stamp(start), settings.stamp(end))}
     raise ValueError('Supply an offset-aware date range of at most 90 days')
 
 
 @router.post('/calendar/connect')
 def connect():
     return {'authorization_url': google_calendar.authorization_url()}
+
+
+@router.get('/calendar/trends')
+def trend_report():
+    return trends.report()
 
 
 @router.get('/calendar/oauth/callback')

@@ -10,7 +10,8 @@ from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 os.environ.setdefault('ANTHROPIC_API_KEY','test-placeholder')
 import config
-from database import work, conversations, messages, routines
+from features.work import work
+from features.chat import conversations, messages
 from database.helpers import _connection
 from main import create_app
 
@@ -37,10 +38,8 @@ class WorkTests(unittest.TestCase):
         return work.history(dict(entity_type=kind,entity_id=identifier))['items']
 
     def test_additive_initialization_and_restart_preserve_everything(self):
-        conversation=conversations.create('Original chat')
+        conversation={'conversation_id': conversations.resolve()}
         message=messages.create(conversation['conversation_id'],'user','Keep this')
-        group=routines.snapshot()['groups'][0]['id']
-        habit=routines.save_habit(dict(group_id=group,name='Read',weekdays=[0],due_time=None,medication=False))
         goal=self.goal()
         task=self.task(goal_id=goal['id'])
         before=self.history('task',task['id'])
@@ -49,7 +48,6 @@ class WorkTests(unittest.TestCase):
         self.assertEqual(work.list_records('task')['items'][0]['id'],task['id'])
         self.assertEqual(self.history('task',task['id']),before)
         self.assertEqual(messages.list_for_conversation(conversation['conversation_id'])[0]['id'],message['id'])
-        self.assertEqual(routines.snapshot()['habits'][0]['id'],habit['id'])
 
     def test_task_fields_migrate_and_batch_validation_is_atomic(self):
         old = self.task(due_date='2030-01-10')
@@ -154,15 +152,16 @@ class WorkTests(unittest.TestCase):
         self.assertEqual([e['action'] for e in history],['cancel','reopen','complete','created'])
         self.assertEqual(history[2],completed)
 
-    def test_goal_close_and_chat_deletion_never_change_task_outcomes(self):
-        chat=conversations.create('Source')
+    def test_goal_close_and_archived_evidence_cleanup_preserve_task_outcomes(self):
+        chat={'conversation_id': conversations.resolve()}
         source=messages.create(chat['conversation_id'],'user','Save my goal and task')
         goal=work.create('goal',{'title':'Goal'},origin='chat',source_message_id=source['id'])
         task=work.create('task',dict(title='Task',goal_id=goal['id']),origin='chat',source_message_id=source['id'])
         work.act('goal',goal['id'],{'action':'complete'})
         work.act('goal',goal['id'],{'action':'archive'})
         self.assertEqual(work.list_records('task')['items'][0]['status'],'open')
-        conversations.delete(chat['conversation_id'])
+        with _connection() as conn:
+            conn.execute('DELETE FROM messages WHERE id=?', (source['id'],))
         self.assertEqual(work.list_records('task')['items'][0]['id'],task['id'])
         self.assertIsNone(self.history('task',task['id'])[0]['source_message_id'])
         self.assertEqual(self.history('task',task['id'])[0]['origin'],'chat')

@@ -2,8 +2,9 @@ from datetime import timedelta
 import json
 from unittest.mock import patch
 
-from agent import work_tools
-from database import calendar, routines, work
+from features.work import work_tools
+from features.calendar import calendar
+from features.work import work
 from database.helpers import _connection
 import unittest
 
@@ -14,29 +15,6 @@ NOW = test_trial.NOW
 
 class TrendsTests(unittest.TestCase):
     setUp = test_trial.TrialTests.setUp
-
-    def test_routine_evidence_and_archived_history(self):
-        habit = routines.save_habit({'group_id': 1, 'name': 'Read', 'weekdays': list(range(7)),
-                                    'medication': False, 'due_time': '8:00 AM'})['id']
-        ids = []
-        for delta in range(5, -1, -1):
-            day = NOW - timedelta(days=delta)
-            routines.reconcile(day)
-            with _connection() as conn:
-                ids.append(conn.execute('SELECT max(id) FROM routine_occurrences').fetchone()[0])
-        routines.act([ids[0]], 'done', now=NOW - timedelta(days=5))
-        routines.act([ids[1]], 'skip', now=NOW - timedelta(days=4))
-        with _connection() as conn:
-            conn.execute("UPDATE routine_occurrences SET status='skipped',outcome_source=NULL WHERE id=?", (ids[2],))
-        routines.archive('habit', habit)
-        response = self.client.get(f'/trends?days=7&habit_id={habit}')
-        self.assertEqual(response.status_code, 200, response.text)
-        data = response.json
-        self.assertEqual(data['habit']['archived'], 1)
-        self.assertEqual((data['completed'], data['recorded'], data['unknown'], data['untracked']), (1, 2, 3, 1))
-        self.assertEqual([day['outcome'] for day in data['routine_days']],
-                         ['untracked', 'completed', 'skipped', 'legacy_skip', 'cutoff_elapsed', 'cutoff_elapsed', 'archived'])
-        self.assertEqual(self.client.get('/progress').json['routines'], [])
 
     def test_task_events_use_reported_date_and_goal_at_time_of_action(self):
         goal = self.client.post('/work/goals', json={'title': 'Study'}).json['id']

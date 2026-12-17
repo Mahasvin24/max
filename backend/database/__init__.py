@@ -1,1 +1,1 @@
-from . import conversations, messages, tables
+"""Shared SQLite infrastructure."""

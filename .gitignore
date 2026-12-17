@@ -11,5 +11,5 @@ graphify-out/.graphify*
 graphify-out/.vocab.txt
 graphify-out/.needs_update
 
-whatsapp/session/
-whatsapp/node_modules/
+backend/database/max.sqlite3*
+backend/database/data.db*

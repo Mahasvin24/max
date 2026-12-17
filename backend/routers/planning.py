@@ -1,8 +1,10 @@
 from flask import Blueprint, request
 
-from database import memory, plans, work
+from features.chat import memory
+from features.calendar import plans
+from features.work import work
 from http_validation import body
-from plan_models import Draft, Revision, Version
+from features.calendar.plan_models import Draft, Revision, Version
 
 router = Blueprint('planning', __name__)
 

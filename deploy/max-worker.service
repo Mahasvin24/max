@@ -7,7 +7,7 @@ User=max
 Group=max
 WorkingDirectory=/opt/max/backend
 EnvironmentFile=/etc/max.env
-ExecStart=/opt/max/backend/.venv/bin/python routine_worker.py
+ExecStart=/opt/max/backend/.venv/bin/python worker.py
 Restart=on-failure
 
 [Install]

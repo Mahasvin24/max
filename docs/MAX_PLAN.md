@@ -1,9 +1,6 @@
 # Max: Product and Implementation Plan
 
-> **Status:** Product scope baseline with the remaining trial features implemented locally.
-> Live integration and physical-device acceptance are pending. Droplet provisioning is deferred.
->
-> **Decision baseline:** User interview, November 12, 2026.
+> Historical November 2026 product plan. See the [implementation decisions](IMPLEMENTATION_DECISIONS.md) for current behavior and the [hosted runbook](TRIAL_RUNBOOK.md) for operations.
 
 ## How we will develop this document
 
@@ -17,7 +14,7 @@ details explicitly rather than turning recommendations into requirements.
 | 2 | Current implementation, reusable foundations, gaps, and target architecture | Research collected; detailed section not written |
 | 3 | Data model, evidence, progress queries, memory, and retention | Goals/tasks/history foundation implemented; broader design pending |
 | 4 | Collaborative planning, agent tools, proactive scheduling, and delivery decisions | Foreground work tools implemented; planning/scheduling pending |
-| 5 | Google Calendar and Baileys integration contracts | Research collected; detailed section not written |
+| 5 | Original Calendar and channel integration contracts | Research collected; detailed section not written |
 | 6 | macOS/iPhone feature scope, shared code, attendance, and trial distribution | macOS Goals workspace implemented; iPhone and attendance pending |
 | 7 | Implementation milestones, validation, deployment, operations, and costs | First milestone acceptance documented; deployment pending |
 
@@ -29,7 +26,7 @@ as a settled implementation choice.
 
 The original [durable goals and tasks milestone](WORK_MILESTONE.md) remains the
 work-data foundation. Max now has versioned plan agreement, progress and memory
-queries, a Google Calendar adapter, scheduled outreach, the Baileys bridge,
+queries, a Google Calendar adapter, scheduled outreach, and a messaging bridge,
 and a SwiftUI iPhone target alongside the Mac app. See the [trial runbook](TRIAL_RUNBOOK.md)
 for setup and live acceptance. The milestone write-up describes the original
 slice and its validation.
@@ -320,7 +317,7 @@ Recheck changeable platform constraints before implementation.
 - [Google Calendar scopes](https://developers.google.com/workspace/calendar/api/auth):
   permission design; restricting Max's tools is separate from OAuth scope breadth.
 - [DigitalOcean Droplet pricing](https://www.digitalocean.com/pricing/droplets):
-  hosting sizing and cost inputs; actual combined backend/Baileys resources must
+  hosting sizing and cost inputs; actual combined backend and bridge resources must
   be measured.
 
 ## Next installment — Part 2

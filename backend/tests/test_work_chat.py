@@ -13,8 +13,10 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 os.environ.setdefault('ANTHROPIC_API_KEY','test-placeholder')
 import config
 from main import create_app
-from database import conversations, messages, work
-from agent import llm, work_tools
+from features.chat import conversations, messages
+from features.work import work
+from agent import llm
+from features.work import work_tools
 
 
 def reply(name=None, values=None, identifier='call-1'):
@@ -39,16 +41,16 @@ class WorkChatTests(unittest.TestCase):
         self.path.stop(); self.temp.cleanup()
 
     def chat(self,text,steps):
-        conversation=conversations.shared_listing()[0]
+        conversation={'conversation_id': conversations.resolve()}
         provider=MagicMock()
         provider.with_options.return_value.messages.create.side_effect=steps
         with patch.object(llm,'client',provider):
-            result=self.client.post('/messages',json={'conversation':conversation,'content':text},buffered=True)
+            result=self.client.post('/messages',json={'content':text},buffered=True)
         return result,conversation,provider
 
     def test_acceptance_create_inspect_complete_recall_and_restart(self):
         response,conversation,provider=self.chat('Save my goal Finish project and tasks Read chapter and Write outline.',[
-            reply('load_tools',{'names':['list_goals', 'create_goal', 'list_tasks', 'create_tasks']}), reply('list_goals',{}), reply('create_goal',{'title':'Finish project'}),
+            reply('search_tools', {'query': 'list_goals create_goal list_tasks create_tasks'}, 'find-tools'), reply('list_goals',{}), reply('create_goal',{'title':'Finish project'}),
             reply('list_tasks',{}),reply('create_tasks',{'tasks':[{'title':'Read chapter','goal_id':1},{'title':'Write outline','goal_id':1}]}),
             reply(),text_stream('Saved your goal and two tasks.')])
         self.assertIn('event: done',response.text)
@@ -59,7 +61,7 @@ class WorkChatTests(unittest.TestCase):
         self.assertEqual(work.history(dict(entity_type='task',entity_id=tasks[0]['id']))['items'][0]['source_message_id'],source)
         self.client.post(f"/work/tasks/{tasks[0]['id']}/actions",json={'action':'complete'})
         response,other,provider=self.chat('How is my project going?',[
-            reply('load_tools',{'names':['list_goals', 'list_tasks']}), reply('list_goals',{'query':'project'}),reply('list_tasks',{'goal_id':1,'status':'all'}),reply(),text_stream('One task is complete and one remains open.')])
+            reply('search_tools', {'query': 'list_goals list_tasks'}, 'find-tools'), reply('list_goals',{'query':'project'}),reply('list_tasks',{'goal_id':1,'status':'all'}),reply(),text_stream('One task is complete and one remains open.')])
         self.assertEqual(other['conversation_id'],conversation['conversation_id'])
         self.assertIn('event: done',response.text)
         call=provider.with_options.return_value.messages.create.call_args_list[-1]
@@ -80,12 +82,11 @@ class WorkChatTests(unittest.TestCase):
         result=work_tools.execute('create_goal',json.dumps({'title':'Unsupported'}))
         self.assertIn('error',result)
         self.assertEqual(work.list_records('goal')['total'],0)
-        self.assertIn('Your own suggestions remain',work_tools.CONTEXT)
 
     def test_written_task_survives_final_stream_failure_without_replay(self):
         with self.assertLogs('routers.chat',level='ERROR'):
             response,_,provider=self.chat('Save a task to read chapter 3.',[
-                reply('load_tools',{'names':['list_tasks', 'create_tasks']}), reply('list_tasks',{}),reply('create_tasks',{'tasks':[{'title':'Read chapter 3'}]}),reply(),RuntimeError('stream down')])
+                reply('search_tools', {'query': 'list_tasks create_tasks'}, 'find-tools'), reply('list_tasks',{}),reply('create_tasks',{'tasks':[{'title':'Read chapter 3'}]}),reply(),RuntimeError('stream down')])
         self.assertIn('event: error',response.text)
         self.assertNotIn('event: done',response.text)
         self.assertEqual(work.list_records('task')['total'],1)
@@ -94,7 +95,7 @@ class WorkChatTests(unittest.TestCase):
         self.assertEqual(provider.with_options.return_value.messages.create.call_count,5)
 
     def test_shared_api_tool_rules_partial_updates_and_atomic_batches(self):
-        chat=conversations.create('Source')
+        chat={'conversation_id': conversations.resolve()}
         user=messages.create(chat['conversation_id'],'user','Create my work')
         source=dict(source_message_id=user['id'])
         goal=work_tools.execute('create_goal',json.dumps({'title':'Write essay'}),**source)
@@ -109,21 +110,5 @@ class WorkChatTests(unittest.TestCase):
         self.assertEqual(done,from_api)
         self.assertEqual(done['completed_on'],'2030-01-09')
         self.assertIn('error',work_tools.execute('update_task',json.dumps({'task_id':999,'title':'Missing'}),**source))
-
-    def test_background_turn_cannot_call_work_mutations(self):
-        from datetime import datetime, timezone
-        from database import routines
-        from routine_worker import run_once
-        routines.save_settings(dict(timezone='UTC',quiet_end='00:00',cutoff='23:59'))
-        def background(messages,tools,dispatch,stream_final):
-            self.assertTrue(set(work_tools.DEFINITIONS).isdisjoint(t['function']['name'] for t in tools))
-            result=dispatch('create_tasks',json.dumps({'tasks':[{'title':'Unapproved'}]}))
-            self.assertIn('error',result)
-            dispatch('decide_checkin',json.dumps({'action':'wait','reason':'Nothing to say','minutes':30}))
-        with patch.object(routines,'now_utc',return_value=datetime(2030,1,7,9,tzinfo=timezone.utc)), patch.object(llm,'run_tools',side_effect=background) as model:
-            self.assertTrue(run_once())
-            model.assert_called_once()
-        self.assertEqual(work.list_records('task')['total'],0)
-
 
 if __name__=='__main__': unittest.main()

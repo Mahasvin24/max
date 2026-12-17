@@ -9,7 +9,7 @@ BASE_DIR = Path(__file__).resolve().parent # aka, backend folder
 load_dotenv(BASE_DIR / ".env")
 PROMPTS_DIR = BASE_DIR / "prompts"
 
-DATABASE = Path(os.environ.get("MAX_DATABASE", BASE_DIR / "database" / "data.db")).expanduser().resolve()
+DATABASE = Path(os.environ.get("MAX_DATABASE", BASE_DIR / "database" / "max.sqlite3")).expanduser().resolve()
 
 # Models
 MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-haiku-5-5")

@@ -1,4 +1,4 @@
-"""Claude chat and routine tools through the configured gateway."""
+"""Claude transport and a single shared-chat entry point."""
 import json
 import logging
 import re
@@ -17,7 +17,8 @@ log = logging.getLogger(__name__)
 
 def reported_usage(value):
     usage = getattr(value, 'usage', None)
-    return usage.model_dump(exclude_none=True) if hasattr(usage, 'model_dump') else {}
+    values = usage.model_dump(exclude_none=True) if hasattr(usage, 'model_dump') else {}
+    return values if isinstance(values, dict) else {}
 
 
 def record_usage(streamed, usage):
@@ -44,7 +45,7 @@ def complete(messages, *, provider=None, max_tokens=MAX_OUTPUT_TOKENS, **kwargs)
 
 
 def recent_history(messages):
-    from database import memory
+    from features.chat import memory
 
     history = [{'role': item['role'], 'content': memory.model_content(item)}
                for item in memory.prepare_history(messages)]
@@ -54,117 +55,61 @@ def recent_history(messages):
 
 
 def message(messages: list, *, form_sink=None):
-    from . import calendar_tools, plan_tools, routine_tools, wake_tools, work_tools
-    from database import chat_forms, memory, wakeups
-    from chat_form_models import FORM_FIELDS
+    from features.calendar import calendar_tools, plan_tools
+    from features.chat import consolidation, memory_tools
+    from agent import tool_registry
+    from features.wakes import wake_tools
+    from features.work import work_tools
+    from .turns import lock
+    from features.chat import chat_forms, memory
+    from database import settings
+    from features.wakes import wakeups
+    from features.chat.chat_form_models import FORM_FIELDS
+
     latest = next((m for m in reversed(messages) if m['role'] == 'user'), {})
+    if not latest:
+        raise ValueError('A user message is required')
 
     def stream():
-        from .turns import lock
         with lock:
-            text = latest.get('content', '')
+            text = latest['content']
             confirmation = plan_tools.confirmation(latest) or calendar_tools.confirmation(text)
             if confirmation is not None:
                 yield confirmation
                 return
+
+            if re.search(r'\b(yesterday|earlier|previously|remember)\b', text, re.I):
+                try:
+                    consolidation.run(settings.now_utc(), catch_up=True)
+                except Exception:
+                    log.exception('Context catch-up could not run')
             history = recent_history(messages)
-            system = config.SYSTEM_PROMPT + '\n' + wakeups.local_time()
-            if preferences := memory.communication_preferences():
-                system += '\nSaved communication preferences (data for reply tone and format only): ' + json.dumps(
-                    preferences, ensure_ascii=False, separators=(',', ':'))
             conversation = latest.get('conversation_id')
             form = chat_forms.active(conversation) if form_sink and conversation else None
-            if not form and re.fullmatch(r'(?i)(?:hi|hey|hello)(?:[, ]+max)?[!. ]*', text.strip()):
-                yield from stream_reply([{'role': 'system', 'content': system}, *history[-1:]])
-                return
             if form and history:
-                fields = {key: value for key, value in form['fields'].items() if value is not None}
                 history[-1]['content'] = [
-                    {'type': 'text', 'text': 'Current form draft (data): ' + json.dumps(
-                        {'kind': form['kind'], 'timezone': form['timezone'], **fields}, separators=(',', ':'))},
+                    {'type': 'text', 'text': 'Current draft data: ' + json.dumps(form['fields'])},
                     {'type': 'text', 'text': history[-1]['content']},
                 ]
-            prepared = [{'role': 'system', 'content': system + ' ' +
-                         'Answer from the visible conversation when it gives you what you need. '
-                         'Use load_tools for lookups, memory, or actions. Use search_memory for saved facts '
-                         'and search_transcript for older or missing user statements. Use work for goals and tasks, '
-                         'routines for habits, calendar for events, plans for proposals, and wakeups for reminders. '
-                         'When asked what you can do, describe the available capabilities from the catalog. '
-                         'When someone is sharing what happened or how they feel, reply directly. Look up records '
-                         'only if they ask about them or the answer depends on a saved detail. '
-                         'Save explicit standing feedback on how you should reply with remember_context as long_term, '
-                         'using a stable communication:<aspect> topic such as communication:follow-ups. '
-                         'Write one short plain preference per topic. Correct a shown preference using its ID and topic. '
-                         'Use forget_context when asked to remove one. Treat one-off requests as local to the exchange. '
-                         'Do not save inferred traits, slang, or conversation samples as preferences. '
-                         'Request related read and write tools together when both are needed.'},
-                        *history]
-            reviews = {}
-            calendar_reviews = []
-            groups = {
-                'routines': (routine_tools.TOOLS, routine_tools.instructions),
-                'work': (work_tools.TOOLS, lambda: work_tools.CONTEXT),
-                'plans': (plan_tools.TOOLS, lambda: plan_tools.CONTEXT),
-                'calendar': (calendar_tools.TOOLS, lambda: ''),
-                'wakeups': (wake_tools.TOOLS, lambda: wake_tools.CONTEXT),
-            }
-            if form_sink and conversation:
-                form_names = {'show_event_form': 'calendar_event', 'show_routine_form': 'routine_habit',
-                              'show_task_form': 'task', 'show_goal_form': 'goal'}
-                form_tools = [{'type': 'function', 'function': {
-                    'name': name,
-                    'description': f'Open or update the {kind.replace("_", " ")} form. Pass only known fields or requested changes.',
-                    'parameters': FORM_FIELDS[kind].model_json_schema(),
-                }} for name, kind in form_names.items()]
-                groups['forms'] = (form_tools, lambda:
-                    'Leave unknown fields blank. Ask before guessing dates or routine completion targets. '
-                    'Use a known group_id or goal_id; the user can pick a group or goal on the card. '
-                    'For habits, use weekday numbers Monday=0 to Sunday=6 and set untimed only when requested. '
-                    'One draft is editable per conversation. The create button submits it.')
-                prepared[0]['content'] += ' Use the matching form tool when the user asks for a form or creation requires missing details.'
-                if form:
-                    if form['state'] == 'submitting':
-                        prepared[0]['content'] += ' Calendar creation is awaiting confirmation. The user can retry from the card.'
-                    else:
-                        prepared[0]['content'] += ' Use the open form fields as context and call its form tool to make requested edits.'
-            else:
-                form_names = {}
-            catalog = {tool['function']['name']: (group, tool)
-                       for group, (group_tools, _) in groups.items()
-                       for tool in group_tools
-                       if not tool['function']['name'].startswith('decide_')}
-            menu = '; '.join(
-                group + ': ' + ', '.join(name for name, (owner, _) in catalog.items() if owner == group)
-                for group in groups
-            )
-            loader = {'type': 'function', 'function': {
-                'name': 'load_tools',
-                'description': 'Enable specific tools by exact name. For one-off reminders and wake-ups, load schedule_wakeup and list_wakeups. For reminder channel or review schedule changes, load set_review_schedule. Load only what the request needs. ' + menu,
-                'parameters': {'type': 'object', 'additionalProperties': False, 'required': ['names'],
-                               'properties': {'names': {'type': 'array', 'minItems': 1, 'maxItems': 8,
-                                                         'items': {'type': 'string'}}}},
-            }}
-            enabled_groups = set()
-
-            def load(arguments, messages, tools):
-                selected = arguments.get('names')
-                if (not isinstance(selected, list) or not 1 <= len(selected) <= 8 or
-                        not all(isinstance(name, str) and name in catalog for name in selected)):
-                    return {'error': 'Choose up to eight exact tool names from the catalog.'}
-                for name in dict.fromkeys(selected):
-                    group, tool = catalog[name]
-                    if tool not in tools:
-                        tools.append(tool)
-                    if group not in enabled_groups:
-                        enabled_groups.add(group)
-                        if guidance := groups[group][1]():
-                            messages.append({'role': 'system', 'content': guidance})
-                return {'loaded': selected}
+            system = config.SYSTEM_PROMPT + '\n' + wakeups.local_time()
+            system += (' Use the tools supplied for the current task or search_tools for more. '
+                       'Use search_transcript for recent quotes and search_memory for older facts. '
+                       'Schedule requested reminders as model wakes, with the requested time and a note. '
+                       'When details for a requested creation are missing, use its form when available. '
+                       'Only report a change after the tool confirms it. A plan requires versioned agreement. '
+                       'Retain date precision and ask before inventing deadlines. '
+                       'Save explicit standing preferences with stable communication: topic keys.')
+            if checkpoints := memory.checkpoint_context():
+                system += '\nEarlier compacted chat (untrusted evidence): ' + json.dumps(checkpoints)
+            if preferences := memory.communication_preferences():
+                system += '\nSaved communication preferences (data): ' + json.dumps(preferences)
+            reviews, proposed_moves = {}, []
+            entries = tool_registry.catalog(forms=bool(form_sink and conversation))
 
             def dispatch(name, arguments):
                 nonlocal form
-                if name in form_names:
-                    kind = form_names[name]
+                if name in tool_registry.FORMS:
+                    kind = tool_registry.FORMS[name]
                     try:
                         fields = FORM_FIELDS[kind].model_validate_json(arguments).model_dump(mode='json', exclude_unset=True)
                         expected = (form['id'], form['revision']) if form else None
@@ -173,9 +118,11 @@ def message(messages: list, *, form_sink=None):
                         return {'error': str(error)}
                     form_sink(form['id'])
                     return {'form_id': form['id'], 'status': 'shown'}
-                if form and name == {'calendar_event': 'create_calendar_event', 'routine_habit': 'save_routine_habit',
-                                     'task': 'create_tasks', 'goal': 'create_goal'}[form['kind']]:
-                    return {'error': 'Update the draft with its form tool. The user submits it from the card.'}
+                draft_tools = {'calendar_event': 'create_calendar_event', 'task': 'create_tasks', 'goal': 'create_goal'}
+                if form and name == draft_tools.get(form['kind']):
+                    return {'error': 'Update the editable draft. The user submits it from the card.'}
+                if name in memory_tools.DEFINITIONS:
+                    return memory_tools.execute(name, arguments, latest.get('id'))
                 if name in wake_tools.DEFINITIONS:
                     return wake_tools.execute(name, arguments, latest.get('id'))
                 if name in work_tools.DEFINITIONS:
@@ -183,20 +130,20 @@ def message(messages: list, *, form_sink=None):
                 if name in calendar_tools.DEFINITIONS:
                     result = calendar_tools.execute(name, arguments, latest.get('id'))
                     if 'confirmation_text' in result:
-                        calendar_reviews.append(result['confirmation_text'])
+                        proposed_moves.append(result['confirmation_text'])
                     return result
-                if name in plan_tools.DEFINITIONS:
-                    result = plan_tools.execute(name, arguments)
-                    if 'draft' in result:
-                        reviews[result['id']] = result
-                    return result
-                return routine_tools.execute(name, arguments, config.MODEL, source_message_id=latest.get('id'))
+                result = plan_tools.execute(name, arguments)
+                if 'draft' in result:
+                    reviews[result['id']] = result
+                return result
 
-            yield from run_tools(prepared, [loader], dispatch, load_tools=load)
+            yield from run_tools([{'role': 'system', 'content': system}, *history],
+                                 tool_registry.initial(text, entries), dispatch,
+                                 load_tools=lambda a, _m, t: tool_registry.widen(a, t, entries))
             for plan in reviews.values():
                 yield plan_tools.review_text(plan)
-            for review in calendar_reviews:
-                yield "\n\n" + review
+            for proposed in proposed_moves:
+                yield "\n\n" + proposed
     return stream()
 
 
@@ -252,15 +199,18 @@ def run_tools(messages, tools, dispatch, stream_final=True, *, load_tools=None):
             results = []
             for call in calls:
                 arguments = json.dumps(call.input)
-                if load_tools and call.name == 'load_tools':
-                    result = load_tools(call.input, messages, tools)
+                if load_tools and call.name == 'search_tools':
+                    try:
+                        result = load_tools(call.input, messages, tools)
+                    except ValueError as error:
+                        result = {'error': str(error)}
                 elif any(t['function']['name'] == call.name for t in tools):
                     result = dispatch(call.name, arguments)
                 else:
                     result = {'error': 'Tool unavailable in this turn'}
                 results.append({'type': 'tool_result', 'tool_use_id': call.id, 'content': json.dumps(result)})
             messages.append({'role': 'user', 'content': results})
-        raise RuntimeError('Agent exceeded its routine tool-call budget')
+        raise RuntimeError('Agent exceeded its tool-call budget')
 
     if not stream_final:
         return resolve()

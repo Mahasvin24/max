@@ -1,9 +1,8 @@
 from flask import Blueprint, request
 
-from database import progress
-from http_validation import body, invalid_query, query
-from plan_models import Baseline
-from services import trends
+from features.work import progress
+from http_validation import invalid_query, query
+from features.work import trends
 
 router = Blueprint('reporting', __name__)
 
@@ -13,24 +12,12 @@ def report():
     return progress.report()
 
 
-@router.put('/progress/routines/<int:habit_id>/baseline')
-@body(Baseline)
-def set_baseline(habit_id, body):
-    try:
-        return progress.set_baseline(habit_id, body.percent)
-    except ValueError as error:
-        return {'detail': str(error)}, 422
-
-
 @router.get('/trends')
 def trend_report():
     days = query('days', default=30)
     if days not in (7, 30, 90):
         return invalid_query('days')
-    filters = {}
-    for key in ('habit_id', 'goal_id'):
-        if key in request.args:
-            filters[key] = query(key)
-            if filters[key] < 1:
-                return invalid_query(key)
-    return trends.report(days, **filters)
+    goal = query('goal_id') if 'goal_id' in request.args else None
+    if goal is not None and goal < 1:
+        return invalid_query('goal_id')
+    return trends.report(days, goal_id=goal)

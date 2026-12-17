@@ -2,9 +2,9 @@
 from flask import Blueprint, request
 from pydantic import ValidationError
 from werkzeug.exceptions import Conflict, NotFound, UnprocessableEntity
-from database import work
+from features.work import work
 from http_validation import body
-from work_models import GoalCreate, GoalPatch, TaskCreate, TaskPatch, GoalAction, TaskAction, TaskSubmission
+from features.work.work_models import GoalCreate, GoalPatch, TaskCreate, TaskPatch, GoalAction, TaskAction, TaskSubmission
 
 router = Blueprint('work',__name__,url_prefix='/work')
 
