@@ -25,9 +25,9 @@ environment under `~/.local/share/graphify/venv`, not Max's backend environment.
 From the repository root:
 
 ```sh
-graphify query "routine worker memory followup" --budget 1500
+graphify query "scheduled model wakes and chat compaction" --budget 1500
 graphify explain "run_tools"
-graphify path "RoutineStore" "APIClient"
+graphify path "ChatViewModel" "APIClient"
 graphify update .
 ```
 

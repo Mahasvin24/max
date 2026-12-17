@@ -29,4 +29,10 @@ The original scope and decisions remain available in the [approved plan](https:/
 
 The local rehearsal uses a fresh SQLite store and simulated upstream services. It covers switching database generations, reading and clearing the chat archive, preserving saved facts, clearing work data, detecting a stale calendar version, quiet hours, task snoozes, provider outages, and an uncertain delivery. Both Xcode targets compile and the Swift state tests run without a live backend.
 
-A separate live-gateway fixture sent synthetic text from a disposable local store. Chat saved its acceptance and reply, the empty-workspace heartbeat stayed quiet, and a requested reminder was delivered once to the app queue. Across the three turns, six provider calls reported 17,866 total input tokens when adding ordinary input, cache reads and cache creation. This count includes all requests in the fixture and is not a billing estimate.
+A separate live-gateway fixture sent synthetic text from a disposable local store. Chat saved its acceptance and reply, the empty-workspace heartbeat stayed quiet, and a requested reminder was delivered once to the app queue. Across the three turns, six provider calls reported 17,866 total input tokens when adding ordinary input, cache reads and cache creation. The total covers all six fixture requests.
+
+## Hosted rollout
+
+On December 17, 2026, revision `621b2a8` was activated with a new SQLite file and generation. The previous store was backed up to `/var/backups/max/clean-cutover.GRjyiX` on the host. Public HTTPS confirmed the new generation, a stale header received 409, and the fresh workspace had no chat, tasks, goals or work blocks. The hosted heartbeat completed silently. The Telegram bridge connected, and the backend discarded a synthetic pre-cutover update.
+
+Google Calendar awaits fresh OAuth consent. The delivery tests used synthetic local data. The native app checks covered both Xcode builds and 30 Swift tests. The iPhone build used the simulator SDK. The committed backend passed 51 tests from its release archive.
