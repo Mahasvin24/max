@@ -305,8 +305,9 @@ private struct PhoneWork: View {
                 Section("Tasks") {
                     ForEach(tasks) { task in
                         VStack(alignment: .leading) {
-                            Text(task.title)
-                            Text([task.status.capitalized, WorkDate.deadline(task)].compactMap { $0 }.joined(separator: " · "))
+                            Text(task.displayTitle)
+                            Text([task.status.capitalized, WorkDate.deadline(task), WorkDate.softDeadline(task)]
+                                .compactMap { $0 }.joined(separator: " · "))
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         .swipeActions {

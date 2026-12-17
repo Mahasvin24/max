@@ -32,6 +32,38 @@ nonisolated struct WorkTask: Codable, Identifiable, Equatable, Sendable {
     let completedAt: String?
     let createdAt: String
     let updatedAt: String
+    var area: String? = nil
+    var softDueDate: String? = nil
+    var softDueAt: String? = nil
+
+    var displayTitle: String { area.map { "\($0) - \(title)" } ?? title }
+}
+
+nonisolated struct WorkTaskInput: Encodable, Sendable {
+    let area: String?
+    let title: String
+    let notes: String
+    let goalId: Int?
+    let dueDate: String?
+    let dueAt: String?
+    let softDueDate: String?
+    let softDueAt: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case area, title, notes, goalId, dueDate, dueAt, softDueDate, softDueAt
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(area, forKey: .area)
+        try values.encode(title, forKey: .title)
+        try values.encode(notes, forKey: .notes)
+        try values.encode(goalId, forKey: .goalId)
+        try values.encode(dueDate, forKey: .dueDate)
+        try values.encode(dueAt, forKey: .dueAt)
+        try values.encode(softDueDate, forKey: .softDueDate)
+        try values.encode(softDueAt, forKey: .softDueAt)
+    }
 }
 
 nonisolated enum WorkScope: Hashable, Sendable {
@@ -78,15 +110,19 @@ nonisolated enum WorkDate {
     }
 
     static func instant(_ value: String) -> String {
-        let parser = ISO8601DateFormatter()
-        parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let precise = parser.date(from: value)
-        parser.formatOptions = [.withInternetDateTime]
-        guard let date = precise ?? parser.date(from: value) else { return value }
+        guard let date = parseInstant(value) else { return value }
         let output = DateFormatter()
         output.locale = Locale(identifier: "en_US_POSIX")
         output.dateFormat = "MMM d, yyyy, h:mm a"
         return output.string(from: date)
+    }
+
+    static func parseInstant(_ value: String) -> Date? {
+        let parser = ISO8601DateFormatter()
+        parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let precise = parser.date(from: value)
+        parser.formatOptions = [.withInternetDateTime]
+        return precise ?? parser.date(from: value)
     }
 
     static func deadline(_ task: WorkTask) -> String? {
@@ -94,10 +130,25 @@ nonisolated enum WorkDate {
         if let value = task.dueAt { return "Due \(instant(value))" }
         return nil
     }
+
+    static func softDeadline(_ task: WorkTask) -> String? {
+        if let value = task.softDueDate { return "Target \(day(value))" }
+        if let value = task.softDueAt { return "Target \(instant(value))" }
+        return nil
+    }
 }
 
 extension APIClient {
     enum Work {
+        private struct TaskBatch: Encodable {
+            let tasks: [WorkTaskInput]
+            let requestId: UUID
+        }
+
+        private struct CreatedTasks: Decodable {
+            let items: [WorkTask]
+        }
+
         static func goals(offset: Int = 0) async throws -> WorkPage<WorkGoal> {
             try await APIClient.request(.get, "/work/goals", query: [
                 URLQueryItem(name: "status", value: "all"),
@@ -121,6 +172,15 @@ extension APIClient {
 
         static func act(taskID: Int, action: String) async throws -> WorkTask {
             try await APIClient.request(.post, "/work/tasks/\(taskID)/actions", body: WorkAction(action: action))
+        }
+
+        static func save(_ inputs: [WorkTaskInput], taskID: Int?, requestID: UUID) async throws {
+            if let taskID, let input = inputs.first {
+                let _: WorkTask = try await APIClient.request(.patch, "/work/tasks/\(taskID)", body: input)
+            } else {
+                let batch = TaskBatch(tasks: inputs, requestId: requestID)
+                let _: CreatedTasks = try await APIClient.request(.post, "/work/tasks/batch", body: batch)
+            }
         }
     }
 }

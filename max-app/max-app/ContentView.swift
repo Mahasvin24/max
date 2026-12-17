@@ -32,6 +32,8 @@ struct ContentView: View {
                     RoutineScreen(onTalkToMax: { navigation.show(.chat) })
                 case .goals:
                     WorkScreen(store: workStore, onTalkToMax: { navigation.show(.chat) })
+                case .tasks:
+                    WorkScreen(store: workStore, onTalkToMax: { navigation.show(.chat) }, showsGoals: false)
                 case .plans:
                     TrialScreen(page: .plans, onTalkToMax: { navigation.show(.chat) })
                         .id(navigation.destination)

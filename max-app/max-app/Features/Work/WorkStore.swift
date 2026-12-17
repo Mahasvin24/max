@@ -98,7 +98,7 @@ final class WorkStore {
         await perform(task, action: task.status == "open" ? "complete" : "reopen")
     }
 
-    private func perform(_ task: WorkTask, action: String) async {
+    func perform(_ task: WorkTask, action: String) async {
         guard savingTaskID == nil else { return }
         // An older read must not overwrite the confirmed mutation or its refresh.
         generation = UUID()
@@ -129,7 +129,7 @@ final class WorkStore {
         } catch {
             savingTaskID = nil
             failedAction = (task, action)
-            actionError = "Couldn't update “\(task.title)”. \(error.localizedDescription)"
+            actionError = "Couldn't update “\(task.displayTitle)”. \(error.localizedDescription)"
         }
     }
 

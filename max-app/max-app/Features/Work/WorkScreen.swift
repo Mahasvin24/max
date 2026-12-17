@@ -7,25 +7,48 @@ struct WorkScreen: View {
     @Bindable var store: WorkStore
     var onTalkToMax: () -> Void
     var automaticallyRefresh = true
+    var showsGoals = true
     @Environment(\.scenePhase) private var scenePhase
+    @State private var editor: EditorRequest?
+
+    private struct EditorRequest: Identifiable {
+        let id = UUID()
+        let task: WorkTask?
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.xl) {
             HStack(alignment: .top, spacing: AppSpacing.m) {
-                WorkspaceTitle(title: "Goals", detail: "Review goals and follow through on tasks.")
+                WorkspaceTitle(title: showsGoals ? "Goals" : "Tasks",
+                               detail: showsGoals ? "Review goals and follow through on tasks." : nil)
                 Button("Talk to Max", action: onTalkToMax)
+                Button("New Task", systemImage: "plus") { editor = EditorRequest(task: nil) }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(store.savingTaskID != nil)
             }
             HStack(alignment: .top, spacing: AppSpacing.l) {
-                goalList
-                    .padding(AppSpacing.m)
-                    .frame(width: AppSpacing.goalListWidth)
-                    .background(Color.surfaceSecondary, in: .rect(cornerRadius: AppRadius.row))
+                if showsGoals {
+                    goalList
+                        .padding(AppSpacing.m)
+                        .frame(width: AppSpacing.goalListWidth)
+                        .background(Color.surfaceSecondary, in: .rect(cornerRadius: AppRadius.row))
+                }
                 taskList.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
         }
         .padding([.horizontal, .bottom], AppSpacing.xl)
         .foregroundStyle(Color.textPrimary)
         .background(Color.surface)
+        .sheet(item: $editor) { request in
+            WorkTaskEditor(task: request.task, goals: store.goals, defaultGoal: store.selectedGoal?.id) { goalID in
+                if request.task == nil {
+                    if store.scope != .all { store.scope = goalID.map(WorkScope.goal) ?? .unassigned }
+                    store.search = ""
+                    store.taskFilter = "open"
+                }
+                await store.refresh()
+            }
+        }
         .task(id: store.query) {
             guard automaticallyRefresh else { return }
             await store.refresh()
@@ -96,21 +119,23 @@ struct WorkScreen: View {
 
     private var taskList: some View {
         VStack(alignment: .leading, spacing: AppSpacing.l) {
-            VStack(alignment: .leading, spacing: AppSpacing.s) {
-                Text(store.selectedGoal?.title ?? (store.scope == .unassigned ? "Unassigned tasks" : "All tasks"))
+            if showsGoals {
+                VStack(alignment: .leading, spacing: AppSpacing.s) {
+                    Text(store.selectedGoal?.title ?? (store.scope == .unassigned ? "Unassigned tasks" : "All tasks"))
                     .font(AppFont.workspaceSection)
                     .accessibilityAddTraits(.isHeader)
                     .textSelection(.enabled)
-                if let goal = store.selectedGoal {
-                    if !goal.description.isEmpty {
-                        Text(goal.description).font(AppFont.sidebar).foregroundStyle(Color.textSecondary).lineLimit(4).help(goal.description).textSelection(.enabled)
+                    if let goal = store.selectedGoal {
+                        if !goal.description.isEmpty {
+                            Text(goal.description).font(AppFont.sidebar).foregroundStyle(Color.textSecondary).lineLimit(4).help(goal.description).textSelection(.enabled)
+                        }
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: AppSpacing.m) { goalMetadata(goal).fixedSize() }
+                            VStack(alignment: .leading, spacing: AppSpacing.xs) { goalMetadata(goal) }
+                        }
+                        .font(AppFont.caption)
+                        .foregroundStyle(Color.textSecondary)
                     }
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: AppSpacing.m) { goalMetadata(goal).fixedSize() }
-                        VStack(alignment: .leading, spacing: AppSpacing.xs) { goalMetadata(goal) }
-                    }
-                    .font(AppFont.caption)
-                    .foregroundStyle(Color.textSecondary)
                 }
             }
             VStack(alignment: .leading, spacing: AppSpacing.s) {
@@ -118,6 +143,17 @@ struct WorkScreen: View {
                     TextField("Search tasks", text: $store.search)
                         .textFieldStyle(.roundedBorder)
                         .font(AppFont.sidebar)
+                    if !showsGoals {
+                        Picker("Goal", selection: $store.scope) {
+                            Text("All goals and standalone").tag(WorkScope.all)
+                            Text("No goal").tag(WorkScope.unassigned)
+                            ForEach(store.goals) { goal in
+                                Text(goal.title).tag(WorkScope.goal(goal.id))
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(maxWidth: 200)
+                    }
                     Button("Refresh goals and tasks", systemImage: "arrow.clockwise") {
                         Task { await store.refresh() }
                     }
@@ -151,7 +187,7 @@ struct WorkScreen: View {
                     .font(AppFont.caption).padding(.vertical, AppSpacing.xl)
             } else if store.currentQueryLoaded && store.visibleTasks.isEmpty {
                 WorkspaceSection(title: emptyTitle) {
-                    Text(store.search.isEmpty ? "Plan your next task with Max in chat." : "Try another search or change the task filter.")
+                    Text(store.search.isEmpty ? "Use New Task to add an action." : "Try another search or change the task filter.")
                         .font(AppFont.caption).foregroundStyle(Color.textSecondary)
                     if !store.search.isEmpty { Button("Clear search") { store.search = "" } }
                 }
@@ -161,9 +197,10 @@ struct WorkScreen: View {
                     ForEach(store.visibleTasks) { task in
                         WorkTaskRow(task: task, saving: store.savingTaskID == task.id,
                                     actionsDisabled: store.savingTaskID != nil,
-                                    goalTitle: store.scope == .all ? store.goals.first { $0.id == task.goalId }?.title : nil) {
-                            Task { await store.toggle(task) }
-                        }
+                                    goalTitle: store.scope == .all ? store.goals.first { $0.id == task.goalId }?.title : nil,
+                                    onToggle: { Task { await store.toggle(task) } },
+                                    onEdit: { editor = EditorRequest(task: task) },
+                                    onCancel: { Task { await store.perform(task, action: "cancel") } })
                     }
                     if store.canLoadMore {
                         Button("Load more tasks") { Task { await store.loadMore() } }
@@ -204,6 +241,8 @@ private struct WorkTaskRow: View {
     let actionsDisabled: Bool
     let goalTitle: String?
     var onToggle: () -> Void
+    var onEdit: () -> Void
+    var onCancel: () -> Void
     @State private var hovering = false
 
     var body: some View {
@@ -217,13 +256,18 @@ private struct WorkTaskRow: View {
             .buttonStyle(.icon)
             .disabled(actionsDisabled)
             .help(task.status == "open" ? "Mark completed" : "Reopen task")
-            .accessibilityLabel("\(task.status == "open" ? "Complete" : "Reopen") \(task.title)")
+            .accessibilityLabel("\(task.status == "open" ? "Complete" : "Reopen") \(task.displayTitle)")
             VStack(alignment: .leading, spacing: AppSpacing.xs) {
-                Text(task.title).font(AppFont.sidebar).textSelection(.enabled)
+                Text(task.displayTitle).font(AppFont.sidebar).textSelection(.enabled)
                 if let deadline = WorkDate.deadline(task) {
                     Label(deadline, systemImage: "calendar")
                         .font(AppFont.caption)
                         .foregroundStyle(Color.textPrimary)
+                }
+                if let target = WorkDate.softDeadline(task) {
+                    Label(target, systemImage: "flag")
+                        .font(AppFont.caption)
+                        .foregroundStyle(Color.textSecondary)
                 }
                 if let goalTitle {
                     Text(goalTitle).font(AppFont.caption).foregroundStyle(Color.textSecondary).lineLimit(1)
@@ -240,6 +284,17 @@ private struct WorkTaskRow: View {
             }
             Spacer(minLength: 0)
             if saving { Text("Saving…").font(AppFont.caption).foregroundStyle(Color.textSecondary) }
+            Menu {
+                Button("Edit Task", action: onEdit)
+                if task.status == "open" { Button("Cancel Task", action: onCancel) }
+            } label: {
+                Label("Actions for \(task.displayTitle)", systemImage: "ellipsis")
+                    .labelStyle(.iconOnly)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .disabled(actionsDisabled)
         }
         .padding(AppSpacing.m)
         .frame(maxWidth: .infinity, alignment: .leading)

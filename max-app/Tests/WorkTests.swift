@@ -43,6 +43,19 @@ struct WorkTests {
         #expect(values["status"] == "all")
     }
 
+    @Test func taskEditingCanClearGoalAndHardDeadlineWhileKeepingSoftDeadline() throws {
+        let input = WorkTaskInput(area: "Math108a", title: "Finish homework", notes: "", goalId: nil,
+                                  dueDate: nil, dueAt: nil, softDueDate: "2030-01-09", softDueAt: nil)
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        let values = try #require(JSONSerialization.jsonObject(with: encoder.encode(input)) as? [String: Any])
+        #expect(values["area"] as? String == "Math108a")
+        #expect(values["soft_due_date"] as? String == "2030-01-09")
+        #expect(values["goal_id"] is NSNull)
+        #expect(values["due_at"] is NSNull)
+        #expect(values["due_date"] is NSNull)
+    }
+
     @Test func failedRefreshRetainsLastSuccessfulData() async {
         var shouldFail = false
         let store = WorkStore(loadGoals: { [goal()] }, loadTasks: { _, _ in

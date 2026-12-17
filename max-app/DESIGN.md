@@ -190,24 +190,27 @@ wind-down notification uses Open Max/Snooze, with no completion action; its
 session is separate from adherence history and is cleared at bedtime or pause.
 
 
-## Goals and tasks
+## Goals and Tasks
 
-Goals is a third workspace alongside Chat and Routine. Explicit destination state
-replaces the routine Boolean; workspace changes preserve the current conversation
-and unsent draft. New chat still intentionally clears it.
+Goals and Tasks are separate workspaces backed by the same task records.
+Workspace changes preserve the current conversation and unsent draft.
+New chat intentionally clears both.
 
 The view answers “what have I committed to, and what work is still open?” using
 a goal navigation column and task rows. It reuses the neutral asset palette,
 existing fonts/spacing, selected navigation rows, and completed-state color.
 Goal counts state open/completed task totals, not estimated goal progress.
 Completed and archived goals remain accessible through the goal filter; tasks
-support Open, Completed, Cancelled and All plus search. All tasks and Unassigned
-are explicit scopes. Task metadata preserves date-only deadlines and completions.
+support Open, Completed, Cancelled and All plus area and action search. Tasks
+offers an optional goal filter. Rows show "Area - Action" and distinguish hard
+deadlines from soft targets. Task metadata preserves date-only precision.
 
 Direct task actions wait for server confirmation; failed actions retain current
 state and offer Retry. The store preserves last-good data, rejects stale reads,
 and refreshes on entry/activation, after successful actions, and every 15 seconds
-while visible and active. Talk to Max handles creation and edits. There is no
-new offline action queue. Shared Foundation models/store and testable navigation
+while visible and active. New Task accepts area and action, with optional goal
+and deadlines. Weekly repeats create a bounded batch of individually completable
+tasks. The row actions menu edits or cancels a task. There is no offline action
+queue. Shared Foundation models/store and testable navigation
 are included in the Swift package tests. See `../docs/WORK_MILESTONE.md` for the
 acceptance evidence, native rendering method, and trial limits.

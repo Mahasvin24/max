@@ -621,11 +621,17 @@ struct TrialScreen: View {
 
     private func planEntry(_ entry: TrialPlan.Entry, label: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(entry.title ?? entry.id.map { "\(label) \($0)" } ?? label)
+            if let title = entry.title {
+                Text(entry.area.map { "\($0) - \(title)" } ?? title)
+            } else {
+                Text(entry.id.map { "\(label) \($0)" } ?? label)
+            }
             if let text = entry.description ?? entry.notes, !text.isEmpty { Text(text) }
             if let day = entry.targetDate { Text("Target · \(WorkDate.day(day))") }
             if let day = entry.dueDate { Text("Due · \(WorkDate.day(day))") }
             if let instant = entry.dueAt { Text("Due · \(WorkDate.instant(instant))") }
+            if let day = entry.softDueDate { Text("Soft deadline · \(WorkDate.day(day))") }
+            if let instant = entry.softDueAt { Text("Soft deadline · \(WorkDate.instant(instant))") }
             if let goal = entry.goalId { Text("Goal · \(goal)") }
             ForEach(entry.changes?.fields ?? [], id: \.self) { Text($0) }
         }

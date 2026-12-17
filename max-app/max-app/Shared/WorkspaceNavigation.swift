@@ -3,7 +3,7 @@ import Foundation
 import Observation
 
 nonisolated enum WorkspaceDestination: String, CaseIterable {
-    case chat = "Chat", routine = "Routine", goals = "Goals"
+    case chat = "Chat", routine = "Routine", goals = "Goals", tasks = "Tasks"
     case plans = "Plans", calendar = "Calendar", settings = "Settings"
 }
 

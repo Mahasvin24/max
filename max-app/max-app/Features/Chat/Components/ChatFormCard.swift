@@ -171,21 +171,28 @@ struct ChatFormCard: View {
 
     private var taskFields: some View {
         Group {
-            labeledField("Task title", key: \.title)
+            labeledField("Area", key: \.area)
+            labeledField("Action", key: \.title)
             labeledField("Notes (optional)", key: \.notes)
             optionsPicker("Goal", empty: "No goal", key: \.goalId)
-            if fields.dueAt != nil {
-                dateField("Due", action: "Set deadline", key: \.dueAt)
-                Button("Clear deadline") { change(\.dueAt, to: nil) }
-            } else {
-                optionalDate("Due date", key: \.dueDate)
-                Button("Set exact deadline") {
-                    var updated = fields
-                    let day = fields.dueDate.flatMap(dayFormatter.date(from:))
-                    updated.dueAt = RoutineDate.stamp(day ?? .now)
-                    updated.dueDate = nil
-                    model.editForm(form, fields: updated)
-                }
+            taskDeadline("Soft deadline", day: \.softDueDate, instant: \.softDueAt)
+            taskDeadline("Hard deadline", day: \.dueDate, instant: \.dueAt)
+        }
+    }
+
+    @ViewBuilder private func taskDeadline(_ label: String, day: WritableKeyPath<ChatFormFields, String?>,
+                                           instant: WritableKeyPath<ChatFormFields, String?>) -> some View {
+        if fields[keyPath: instant] != nil {
+            dateField(label, action: "Set \(label.lowercased())", key: instant)
+            Button("Clear \(label.lowercased())") { change(instant, to: nil) }
+        } else {
+            optionalDate(label, key: day)
+            Button("Set exact \(label.lowercased())") {
+                var updated = fields
+                let date = fields[keyPath: day].flatMap(dayFormatter.date(from:))
+                updated[keyPath: instant] = RoutineDate.stamp(date ?? .now)
+                updated[keyPath: day] = nil
+                model.editForm(form, fields: updated)
             }
         }
     }

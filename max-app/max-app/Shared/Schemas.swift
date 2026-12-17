@@ -53,9 +53,12 @@ nonisolated struct ChatFormFields: Codable, Equatable {
     var dueTime: String?
     var untimed: Bool?
     var notes: String?
+    var area: String?
     var goalId: Int?
     var dueDate: String?
     var dueAt: String?
+    var softDueDate: String?
+    var softDueAt: String?
     var description: String?
     var targetDate: String?
 
@@ -74,9 +77,12 @@ nonisolated struct ChatFormFields: Codable, Equatable {
             case .dueTime: try values.encode(dueTime, forKey: key)
             case .untimed: try values.encode(untimed, forKey: key)
             case .notes: try values.encode(notes, forKey: key)
+            case .area: try values.encode(area, forKey: key)
             case .goalId: try values.encode(goalId, forKey: key)
             case .dueDate: try values.encode(dueDate, forKey: key)
             case .dueAt: try values.encode(dueAt, forKey: key)
+            case .softDueDate: try values.encode(softDueDate, forKey: key)
+            case .softDueAt: try values.encode(softDueAt, forKey: key)
             case .description: try values.encode(description, forKey: key)
             case .targetDate: try values.encode(targetDate, forKey: key)
             }
@@ -85,7 +91,7 @@ nonisolated struct ChatFormFields: Codable, Equatable {
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
         case title, start, end, location, name, groupId, weekdays, medication, dueTime, untimed
-        case notes, goalId, dueDate, dueAt, description, targetDate
+        case notes, area, goalId, dueDate, dueAt, softDueDate, softDueAt, description, targetDate
     }
 }
 
