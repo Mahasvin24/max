@@ -66,7 +66,7 @@ def area_key(area):
 
 
 class TaskInput(DeadlineInput):
-    area: str | None = Field(default=None, min_length=1, max_length=80)
+    area: str | None = Field(default=None, min_length=1, max_length=200)
 
     @field_validator('area', mode='before')
     @classmethod
@@ -143,7 +143,7 @@ class TaskAction(ReportedTime):
 class WorkQuery(WorkInput):
     status: str | None = None
     goal_id: int | Literal['none'] | None = None
-    area: str | None = Field(default=None, min_length=1, max_length=80)
+    area: str | None = Field(default=None, min_length=1, max_length=200)
     query: str = Field(default='', max_length=200)
     limit: int = Field(default=50, ge=1, le=100)
     offset: int = Field(default=0, ge=0)

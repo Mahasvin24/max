@@ -4,6 +4,16 @@ Generated from the runtime registry. Regenerate with `PYTHONPATH=backend python 
 
 Tool errors return an `error` field. Use `search_tools` to ask for additional feature tools during a turn.
 
+## `add_memory`
+
+Save a user-stated fact. Use short_term with an expiry for temporary context, long_term for durable preferences. Correct a prior memory by memory_id.
+
+- **Example** · Until Friday, remember that the lab is closed.
+- **Owner and availability** · memory, chat and wakes. Effect is change.
+- **Input** · `fact` (required), `topic` (required), `kind` (required), `expires_at`, `memory_id`, `user_message_id`. Schema is `features.chat.memory_tools.Remember`.
+- **Result** · Saved memory ID.
+- **Required authority** · Requires a recent, unsuppressed user message. Use a topic key to update the same fact.
+
 ## `cancel_wakeup`
 
 Cancel a pending wake based on the user’s request or a stale discretionary purpose.
@@ -36,7 +46,7 @@ Save an explicitly requested or user-agreed goal. Assistant suggestions are not 
 
 ## `create_tasks`
 
-Save 1–20 explicitly requested or user-agreed tasks atomically. Share the area and action (title) separately. Tasks can be standalone or linked to a known goal_id. Hard deadline: due_date or due_at. Soft target: soft_due_date or soft_due_at. Use date-only or a timezone-aware instant for each. For a bounded recurring request, save separately dated occurrences.
+Save 1–20 explicitly requested or user-agreed tasks atomically. Share the area and action (title) separately. Each task belongs to one area. For a goal area supply goal_id instead of area. Otherwise use area or Inbox. Hard deadline: due_date or due_at. Soft target: soft_due_date or soft_due_at. Use date-only or a timezone-aware instant for each. For a bounded recurring request, save separately dated occurrences.
 
 - **Example** · Add Math108a - Complete homework 10.
 - **Owner and availability** · work, chat only. Effect is change.
@@ -64,7 +74,7 @@ Suggest time slots for an open task using accepted blocks and synced calendar, b
 - **Result** · Open time suggestions and Calendar coverage.
 - **Required authority** · Read the task first. Does not reserve time.
 
-## `forget_context`
+## `forget_memory`
 
 Remove a saved memory and suppress its source from model recall when the user asks to forget it.
 
@@ -215,23 +225,13 @@ Move a verified owned guestless event on a wake, or return a specific confirmati
 
 ## `propose_plan`
 
-Save a draft proposal for review. For rescheduling, use task_changes for deadlines and replaces_block_id on the new time block. This does not commit work.
+Save a draft proposal for review. Goals are areas. For milestones use one goal, ordered independent integer weight percentages totaling 100. For changes include every existing milestone with existing_task_id, title, goal_id and weight in desired order, plus new ones. Read get_progress first. For rescheduling, use task_changes for deadlines and replaces_block_id on the new time block. This does not commit work.
 
 - **Example** · Draft a plan for the first week of the project.
 - **Owner and availability** · plans, chat only. Effect is change.
 - **Input** · `title` (required), `goal`, `tasks`, `task_changes`, `milestones`, `blocks`. Schema is `features.calendar.plan_models.Draft`.
 - **Result** · A versioned plan draft for review.
 - **Required authority** · Commits only after exact agreement.
-
-## `remember_context`
-
-Save a user-stated fact. Use short_term with an expiry for temporary context, long_term for durable preferences. Correct a prior memory by memory_id.
-
-- **Example** · Until Friday, remember that the lab is closed.
-- **Owner and availability** · memory, chat and wakes. Effect is change.
-- **Input** · `fact` (required), `topic` (required), `kind` (required), `expires_at`, `memory_id`, `user_message_id`. Schema is `features.chat.memory_tools.Remember`.
-- **Result** · Saved memory ID.
-- **Required authority** · Requires a recent, unsuppressed user message. Use a topic key to update the same fact.
 
 ## `revise_plan`
 
@@ -270,15 +270,6 @@ Find additional tools by describing the intended action.
 - **Owner and availability** · tool search, chat and wakes. Effect is read.
 - **Input** · `query` (required). Schema is `agent.tool_registry.SearchTools`.
 - **Result** · Newly loaded tool names and a query hint.
-
-## `search_transcript`
-
-Search unredacted messages in the last 24 hours of the shared chat.
-
-- **Example** · Find my recent message mentioning the library.
-- **Owner and availability** · memory, chat and wakes. Effect is read.
-- **Input** · `query` (required). Schema is `features.chat.memory_tools.Search`.
-- **Result** · Matching user or assistant rows with source and time. Searches the last 24 hours.
 
 ## `show_event_form`
 
@@ -351,7 +342,7 @@ Edit a known goal only as requested/agreed by the user. Read its ID first. Suppl
 
 ## `update_task`
 
-Edit a known task as requested/agreed. Read its ID first. Supply only changed fields; goal_id=null unassigns. To switch deadline precision explicitly clear the other field of that deadline.
+Edit a known task as requested/agreed. Read its ID first. Supply only changed fields. A goal is an area. Set goal_id for goal areas or set area for ordinary areas. To switch deadline precision explicitly clear the other field of that deadline.
 
 - **Example** · Move the task’s soft target to Thursday.
 - **Owner and availability** · work, chat and wakes. Effect is change.

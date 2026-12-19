@@ -32,11 +32,16 @@ nonisolated struct WorkTask: Codable, Identifiable, Equatable, Sendable {
     let completedAt: String?
     let createdAt: String
     let updatedAt: String
+    var areaId: Int? = nil
+    var milestoneWeight: Int? = nil
+    var milestoneOrder: Int? = nil
+    var isMilestone: Bool? = nil
     var area: String? = nil
     var softDueDate: String? = nil
     var softDueAt: String? = nil
 
     var displayTitle: String { area.map { "\($0) - \(title)" } ?? title }
+    var belongsToMilestones: Bool { isMilestone ?? (milestoneWeight != nil) }
 }
 
 nonisolated struct WorkTaskInput: Encodable, Sendable {
@@ -182,5 +187,42 @@ extension APIClient {
                 let _: CreatedTasks = try await APIClient.request(.post, "/work/tasks/batch", body: batch)
             }
         }
+    }
+}
+
+extension WorkTask {
+    enum Group: String, CaseIterable {
+        case overdue = "Overdue", missed = "Missed target", today = "Today"
+        case tomorrow = "Tomorrow", upcoming = "Upcoming", undated = "No deadline"
+    }
+
+    func schedule(now: Date, calendar: Calendar = .current) -> (group: Group, date: Date) {
+        func cutoff(_ day: String?, _ instant: String?) -> Date? {
+            if let instant { return WorkDate.parseInstant(instant) }
+            guard let day else { return nil }
+            let parts = day.split(separator: "-").compactMap { Int($0) }
+            guard parts.count == 3 else { return nil }
+            var gregorian = Calendar(identifier: .gregorian)
+            gregorian.timeZone = calendar.timeZone
+            guard let date = gregorian.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+            else { return nil }
+            return gregorian.date(byAdding: .day, value: 1, to: date)?.addingTimeInterval(-0.001)
+        }
+        let hard = cutoff(dueDate, dueAt)
+        if let hard, hard < now { return (.overdue, hard) }
+        guard let date = cutoff(softDueDate, softDueAt) ?? hard else { return (.undated, .distantFuture) }
+        if date < now { return (.missed, date) }
+        if calendar.isDate(date, inSameDayAs: now) { return (.today, date) }
+        if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now),
+           calendar.isDate(date, inSameDayAs: tomorrow) { return (.tomorrow, date) }
+        return (.upcoming, date)
+    }
+}
+
+extension Array where Element == WorkTask {
+    var progressPercent: Int? {
+        let milestones = filter { $0.milestoneWeight != nil }
+        guard milestones.reduce(0, { $0 + ($1.milestoneWeight ?? 0) }) == 100 else { return nil }
+        return milestones.filter { $0.status == "done" }.reduce(0) { $0 + ($1.milestoneWeight ?? 0) }
     }
 }

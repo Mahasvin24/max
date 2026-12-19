@@ -75,6 +75,7 @@ nonisolated struct ChatForm: Decodable, Equatable, Identifiable {
     let timezone: String
     let fields: ChatFormFields
     let options: [Option]?
+    var areas: [String]? = nil
 }
 
 nonisolated struct ChatFormInput: Encodable {

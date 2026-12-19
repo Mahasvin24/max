@@ -20,7 +20,7 @@ class PlanRevision(Revision, PlanID):
 DEFINITIONS = {
     'list_plans': (WorkInput, 'List saved drafts and confirmed plans.'),
     'show_plan': (PlanID, 'Show the exact saved version so the user can review it.'),
-    'propose_plan': (Draft, 'Save a draft proposal for review. For rescheduling, use task_changes for deadlines and replaces_block_id on the new time block. This does not commit work.'),
+    'propose_plan': (Draft, 'Save a draft proposal for review. Goals are areas. For milestones use one goal, ordered independent integer weight percentages totaling 100. For changes include every existing milestone with existing_task_id, title, goal_id and weight in desired order, plus new ones. Read get_progress first. For rescheduling, use task_changes for deadlines and replaces_block_id on the new time block. This does not commit work.'),
     'revise_plan': (PlanRevision, 'Replace the current draft with a new version and show it.'),
     'get_progress': (WorkInput, 'Read current goal, milestone and task outcomes.'),
 }
@@ -59,7 +59,7 @@ def confirmation(latest):
 def review_text(plan):
     draft = plan['draft']
     lines = [f"**{draft['title']} · Plan {plan['id']} v{plan['version']}**"]
-    labels = {'target_date': 'target date', 'due_date': 'hard deadline', 'due_at': 'hard deadline time',
+    labels = {'weight': 'weight (%)', 'existing_task_id': 'existing milestone', 'target_date': 'target date', 'due_date': 'hard deadline', 'due_at': 'hard deadline time',
               'area': 'area', 'soft_due_date': 'soft deadline', 'soft_due_at': 'soft deadline time',
               'goal_id': 'goal', 'description': 'description', 'notes': 'notes', 'title': 'title'}
 
@@ -74,7 +74,11 @@ def review_text(plan):
             lines.append(f"- New goal · {fields(goal)}")
     for key, label in (('tasks', 'New task'), ('milestones', 'New milestone'), ('task_changes', 'Update task')):
         for item in draft.get(key, []):
-            if 'id' in item:
+            if item.get('effective_area') is not None:
+                item = item | {'area': item['effective_area']}
+            if item.get('existing_task_id'):
+                lines.append(f"- Revise milestone · {fields(item)}")
+            elif 'id' in item:
                 lines.append(f"- {label} {item['id']} · {fields(item['changes'])}")
             else:
                 lines.append(f"- {label} · {fields(item)}")

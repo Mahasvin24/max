@@ -3,6 +3,7 @@ import SwiftUI
 struct ChatFormCard: View {
     let form: ChatForm
     let model: ChatViewModel
+    @State private var customArea = false
 
     private var zone: TimeZone { TimeZone(identifier: form.timezone) ?? .current }
     private var fields: ChatFormFields { model.fields(for: form) }
@@ -42,18 +43,21 @@ struct ChatFormCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label(form.state == "created" ? "\(item.capitalized) created" : form.state == "discarded" ? "Draft discarded" : "New \(item)",
-                  systemImage: form.state == "created" ? "checkmark.circle" : symbol)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
-
             if form.state == "created" {
-                Text(fields.title ?? item.capitalized)
-                if let start = fields.start.flatMap(MaxDate.parse) {
-                    Text(start, format: .dateTime.month().day().hour().minute())
-                        .foregroundStyle(.secondary)
+                DisclosureGroup {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(Array(confirmation.enumerated()), id: \.offset) { _, value in
+                            Text(value).textSelection(.enabled)
+                        }
+                    }.font(.callout).padding(.top, 8)
+                } label: {
+                    Label(fields.title ?? item.capitalized, systemImage: "checkmark.circle.fill")
+                        .font(.headline)
                 }
-            } else if form.state != "discarded" {
+            } else if form.state == "discarded" {
+                Text("Draft discarded").foregroundStyle(.secondary)
+            } else {
+                Label("New \(item)", systemImage: symbol).font(.headline).foregroundStyle(Color.accentColor)
                 if form.state == "draft" {
                     VStack(alignment: .leading, spacing: 12) {
                         switch form.kind {
@@ -95,13 +99,27 @@ struct ChatFormCard: View {
         }
         .environment(\.timeZone, zone)
         .padding(16)
-        .frame(maxWidth: 500, alignment: .leading)
         #if os(macOS)
-        .background(Color.surfaceElevated, in: .rect(cornerRadius: AppRadius.row))
+        .frame(maxWidth: 430, alignment: .leading)
+        .background(Color.surfaceElevated, in: .rect(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color.borderSubtle))
         #else
+        .frame(maxWidth: 500, alignment: .leading)
         .background(Color.secondary.opacity(0.08), in: .rect(cornerRadius: 12))
         #endif
         .accessibilityElement(children: .contain)
+    }
+
+    private var confirmation: [String] {
+        let area = form.options?.first { $0.id == fields.goalId }?.name ?? fields.area
+        return [area, fields.description, fields.notes, fields.location,
+                fields.start.map { "Starts · " + WorkDate.instant($0) },
+                fields.end.map { "Ends · " + WorkDate.instant($0) },
+                fields.targetDate.map { "Target · " + WorkDate.day($0) },
+                fields.softDueDate.map { "Target · " + WorkDate.day($0) },
+                fields.softDueAt.map { "Target · " + WorkDate.instant($0) },
+                fields.dueDate.map { "Due · " + WorkDate.day($0) },
+                fields.dueAt.map { "Due · " + WorkDate.instant($0) }].compactMap { $0 }.filter { !$0.isEmpty }
     }
 
     private var eventFields: some View {
@@ -118,10 +136,18 @@ struct ChatFormCard: View {
 
     private var taskFields: some View {
         Group {
-            labeledField("Area", key: \.area)
-            labeledField("Action", key: \.title)
-            labeledField("Notes (optional)", key: \.notes)
-            optionsPicker("Goal", empty: "No goal", key: \.goalId)
+            #if os(macOS)
+            TextField("Task title", text: textField(\.title))
+                .textFieldStyle(.plain).font(.system(size: 16, weight: .semibold))
+            TextField("Add notes", text: textField(\.notes), axis: .vertical)
+                .textFieldStyle(.plain).lineLimit(1...3)
+            Divider()
+            areaPicker
+            #else
+                areaPicker
+                labeledField("Action", key: \.title)
+                labeledField("Notes (optional)", key: \.notes)
+            #endif
             taskDeadline("Soft deadline", day: \.softDueDate, instant: \.softDueAt)
             taskDeadline("Hard deadline", day: \.dueDate, instant: \.dueAt)
         }
@@ -129,6 +155,48 @@ struct ChatFormCard: View {
 
     @ViewBuilder private func taskDeadline(_ label: String, day: WritableKeyPath<ChatFormFields, String?>,
                                            instant: WritableKeyPath<ChatFormFields, String?>) -> some View {
+        #if os(macOS)
+        let timed = fields[keyPath: instant].flatMap(MaxDate.parse)
+        let dated = fields[keyPath: day].flatMap(dayFormatter.date(from:))
+        let value = timed ?? dated
+        HStack {
+            Text(label)
+            Spacer()
+            if let value {
+                DatePicker(label, selection: Binding(
+                    get: { value },
+                    set: { date in
+                        if timed != nil { change(instant, to: MaxDate.stamp(date)) }
+                        else { change(day, to: dayFormatter.string(from: date)) }
+                    }), displayedComponents: timed == nil ? .date : [.date, .hourAndMinute])
+                    .labelsHidden().fixedSize()
+            }
+            Menu {
+                Button("Date only") {
+                    var updated = fields
+                    updated[keyPath: day] = dayFormatter.string(from: value ?? .now)
+                    updated[keyPath: instant] = nil
+                    model.editForm(form, fields: updated)
+                }
+                Button("Date and time") {
+                    var updated = fields
+                    updated[keyPath: day] = nil
+                    updated[keyPath: instant] = MaxDate.stamp(value ?? .now)
+                    model.editForm(form, fields: updated)
+                }
+                if value != nil {
+                    Button("Clear deadline") {
+                        var updated = fields
+                        updated[keyPath: day] = nil
+                        updated[keyPath: instant] = nil
+                        model.editForm(form, fields: updated)
+                    }
+                }
+            } label: {
+                if value == nil { Text("Set date") } else { Image(systemName: "ellipsis.circle") }
+            }.fixedSize().accessibilityLabel("Change \(label.lowercased())")
+        }
+        #else
         if fields[keyPath: instant] != nil {
             dateField(label, action: "Set \(label.lowercased())", key: instant)
             Button("Clear \(label.lowercased())") { change(instant, to: nil) }
@@ -142,6 +210,7 @@ struct ChatFormCard: View {
                 model.editForm(form, fields: updated)
             }
         }
+        #endif
     }
 
     private var goalFields: some View {
@@ -152,17 +221,35 @@ struct ChatFormCard: View {
         }
     }
 
-    private func optionsPicker(_ title: String, empty: String,
-                               key: WritableKeyPath<ChatFormFields, Int?>) -> some View {
-        Picker(title, selection: Binding(get: { fields[keyPath: key] },
-                                         set: { setField(key, to: $0) })) {
-            Text(empty).tag(nil as Int?)
-            let options = form.options ?? []
-            if let selected = fields[keyPath: key], !options.contains(where: { $0.id == selected }) {
-                Text("Previously selected").tag(Optional(selected))
+    private var areaPicker: some View {
+        let choices = form.areas ?? []
+        let options = form.options ?? []
+        let selection = Binding<String>(
+            get: {
+                if let goal = fields.goalId { return "goal:\(goal)" }
+                if !customArea, let area = fields.area, choices.contains(area) { return "area:" + area }
+                return "custom"
+            },
+            set: { value in
+                var updated = fields
+                customArea = value == "custom"
+                updated.goalId = value.hasPrefix("goal:") ? Int(value.dropFirst(5)) : nil
+                updated.area = value.hasPrefix("area:") ? String(value.dropFirst(5)) : nil
+                model.editForm(form, fields: updated)
+            })
+        return VStack(alignment: .leading, spacing: 6) {
+            Picker("Area", selection: selection) {
+                Text("Other area").tag("custom")
+                ForEach(choices, id: \.self) { Text($0).tag("area:" + $0) }
+                if let id = fields.goalId, !options.contains(where: { $0.id == id }) {
+                    Text("Previously selected").tag("goal:\(id)")
+                }
+                ForEach(options) { option in
+                    Label(option.name, systemImage: "target").tag("goal:\(option.id)")
+                }
             }
-            ForEach(options) { option in
-                Text(option.name).tag(Optional(option.id))
+            if selection.wrappedValue == "custom" {
+                TextField("Area name (defaults to Inbox)", text: textField(\.area)).textFieldStyle(.roundedBorder)
             }
         }
     }

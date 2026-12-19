@@ -4,6 +4,7 @@ import json
 from features.calendar.plan_models import Draft
 from database import settings
 from features.work import work
+from features.work.work_models import area_key
 from database.helpers import _connection
 
 
@@ -40,7 +41,37 @@ def initialize():
         """)
 
 
-def _plan(conn, identifier):
+def _draft_task_goal(task, plan_goal_id, milestone):
+    if task.get('goal_id') is not None:
+        return task['goal_id']
+    return plan_goal_id if milestone or not task.get('area') else None
+
+
+def _review_areas(conn, draft):
+    goal = draft.get('goal') or {}
+    goal_id = goal.get('id')
+    new_goal_title = goal.get('title')
+    revised_title = goal.get('changes', {}).get('title')
+    for key in ('tasks', 'milestones'):
+        for task in draft.get(key, []):
+            owner = _draft_task_goal(task, goal_id, key == 'milestones')
+            if owner is not None:
+                if owner == goal_id and revised_title:
+                    title = revised_title
+                else:
+                    row = conn.execute('SELECT name FROM work_areas WHERE goal_id=?', (owner,)).fetchone()
+                    title = row['name'] if row else None
+            elif new_goal_title and (key == 'milestones' or not task.get('area')):
+                title = new_goal_title
+            else:
+                title = task.get('area') or 'Inbox'
+                row = conn.execute('SELECT name FROM work_areas WHERE ordinary_key=?', (area_key(title),)).fetchone()
+                if row:
+                    title = row['name']
+            task['effective_area'] = title
+
+
+def _plan(conn, identifier, *, for_review=True):
     row = conn.execute("""SELECT p.*,v.draft,v.created_at FROM plans p
         JOIN plan_versions v ON v.plan_id=p.id AND v.version=p.version WHERE p.id=?""",
         (identifier,)).fetchone()
@@ -49,6 +80,8 @@ def _plan(conn, identifier):
     result = dict(row)
     result['draft'] = json.loads(result['draft'])
     result['result'] = json.loads(result['result']) if result['result'] else None
+    if for_review and not result['accepted_at']:
+        _review_areas(conn, result['draft'])
     return result
 
 
@@ -75,6 +108,11 @@ def save(draft: Draft, identifier=None, version=None):
                 raise StalePlan('The draft has changed or already been confirmed')
             version += 1
             conn.execute('UPDATE plans SET version=? WHERE id=?', (version, identifier))
+        # Save the actual percentages the user will review, even for unweighted proposals.
+        if draft.milestones and draft.milestones[0].weight is None:
+            share, extra = divmod(100, len(draft.milestones))
+            for position, step in enumerate(draft.milestones):
+                step.weight = share + int(position < extra)
         conn.execute('INSERT INTO plan_versions VALUES(?,?,?,?)',
                      (identifier, version, draft.model_dump_json(exclude_unset=True), work.now()))
         return _plan(conn, identifier)
@@ -89,7 +127,7 @@ def confirm(identifier, version, *, source_message_id=None):
     origin = 'chat' if source_message_id is not None else 'app'
     with _connection() as conn:
         conn.execute('BEGIN IMMEDIATE')
-        current = _plan(conn, identifier)
+        current = _plan(conn, identifier, for_review=False)
         if current['version'] != version:
             raise StalePlan('Review the latest draft before confirming')
         if current['accepted_at']:
@@ -112,16 +150,45 @@ def confirm(identifier, version, *, source_message_id=None):
         task_ids = []
         milestone_ids = []
         for is_milestone, items, ids in ((False, draft.tasks, task_ids), (True, draft.milestones, milestone_ids)):
-            for task in items:
-                values = task.model_dump(mode='json')
-                if values['goal_id'] is None:
-                    values['goal_id'] = goal_id
+            for position, task in enumerate(items):
+                values = task.model_dump(mode='json', exclude={'weight', 'existing_task_id'})
+                values['goal_id'] = _draft_task_goal(values, goal_id, is_milestone)
                 if is_milestone and values['goal_id'] is None:
                     raise ValueError('Milestones must belong to a goal')
-                task_id = work._create(conn, 'task', values, origin, source_message_id)['id']
-                ids.append(task_id)
-                if is_milestone:
+                if not is_milestone:
+                    ids.append(work._create(conn, 'task', values, origin, source_message_id)['id'])
+                    continue
+                if position == 0:
+                    owner = values['goal_id']
+                    remaining = {r[0] for r in conn.execute("""SELECT task_id FROM goal_milestones
+                        JOIN work_tasks ON work_tasks.id=task_id WHERE goal_id=?""", (owner,))}
+                if values['goal_id'] != owner:
+                    raise ValueError('Milestones must share one goal')
+                if task.existing_task_id:
+                    task_id = task.existing_task_id
+                    if task_id not in remaining:
+                        raise ValueError('Duplicate or unrelated milestone')
+                    remaining.remove(task_id)
+                    changes = task.model_dump(mode='json', exclude_unset=True,
+                                              exclude={'weight','existing_task_id','goal_id','area'})
+                    work.update_in_transaction(conn, 'task', task_id, changes, origin, source_message_id)
+                else:
+                    task_id = work._create(conn, 'task', values, origin, source_message_id)['id']
                     conn.execute('INSERT INTO goal_milestones VALUES(?,?)', (task_id, identifier))
+                ids.append(task_id)
+                share, extra = divmod(100, len(items))
+                weight = task.weight or (share + int(position < extra))
+                previous = work._get(conn, 'task', task_id)
+                changes = {key: {'before': previous[key], 'after': value}
+                           for key, value in [('milestone_weight', weight), ('milestone_order', position)]
+                           if previous[key] != value}
+                if changes:
+                    stamp = work.now()
+                    conn.execute('UPDATE work_tasks SET milestone_weight=?,milestone_order=?,updated_at=? WHERE id=?',
+                                 (weight, position, stamp, task_id))
+                    work._history(conn, 'task', task_id, 'updated', changes, stamp, origin, source_message_id)
+            if is_milestone and items and remaining:
+                raise ValueError('Include all existing milestone IDs when changing weights or order')
 
         for edit in draft.task_changes:
             work.update_in_transaction(conn, 'task', edit.id, edit.changes.model_dump(mode='json', exclude_unset=True),

@@ -34,7 +34,7 @@ def run_once(now=None):
 
 def run_wake(job, now):
     entries = tool_registry.catalog(background=True)
-    tools = tool_registry.initial(job['note'] + ' ' + job['kind'], entries)
+    tools = tool_registry.initial(job['note'] + ' ' + job['kind'], entries, limit=5)
     decision = None
     pending_changes = activity.pending()
     changes = [row['id'] for row in pending_changes]
@@ -77,11 +77,15 @@ def run_wake(job, now):
         conversation = conversations.resolve()
         context = messages.wake_context(conversation, now)
         system = (wakeups.local_time(now) + ' You are handling one scheduled model wake. You may stay silent. '
+                  'Take initiative within the purpose of this wake and the user’s standing instructions. '
+                  'Check relevant records and carry out clear, authorized actions without asking for routine approval. '
+                  'Respect required confirmations. '
                   'For explicit reminders, honor the requested subject when still useful. '
                   'If late, make that clear. Do not infer completion. End with decide_wake. '
                   'If proposing an external change, preserve the tool’s exact confirmation phrase. '
                   'If the workspace is empty and this is a routine heartbeat, wait silently. '
-                  'Tell the user about confirmed changes, including any unreported receipts provided.')
+                  'Give one brief heads-up about what changed and why, including any unreported receipts provided. '
+                  'Only report changes confirmed by tools or receipts. Clearly label pending proposals.')
         history = [{'role': 'system', 'content': system}, *llm.recent_history(context),
                    {'role': 'user', 'content': 'Scheduled job and checkpoint evidence: ' +
                     json.dumps({'job': job, 'checkpoints': memory.checkpoint_context(),

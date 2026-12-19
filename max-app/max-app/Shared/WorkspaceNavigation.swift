@@ -4,7 +4,7 @@ import Observation
 
 nonisolated enum WorkspaceDestination: String, CaseIterable {
     case chat = "Chat", goals = "Goals", tasks = "Tasks"
-    case calendar = "Calendar", settings = "Settings"
+    case calendar = "Calendar", trends = "Trends", settings = "Settings"
 }
 
 @MainActor

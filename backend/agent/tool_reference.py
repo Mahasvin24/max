@@ -5,10 +5,9 @@ Reference = namedtuple('Reference', ('example', 'output', 'authority'), defaults
 REFERENCE = {
     'search_tools': Reference('Find a way to reschedule an event.', 'Newly loaded tool names and a query hint.'),
     'search_memory': Reference('What time of day do I like to study?', 'A bounded list of saved facts, IDs, scopes, and expiries.'),
-    'search_transcript': Reference('Find my recent message mentioning the library.', 'Matching user or assistant rows with source and time. Searches the last 24 hours.'),
-    'remember_context': Reference('Until Friday, remember that the lab is closed.', 'Saved memory ID.',
+    'add_memory': Reference('Until Friday, remember that the lab is closed.', 'Saved memory ID.',
                                   'Requires a recent, unsuppressed user message. Use a topic key to update the same fact.'),
-    'forget_context': Reference('Forget my old study location.', 'Status.', 'Requires a user request. Suppresses source evidence and affected summaries.'),
+    'forget_memory': Reference('Forget my old study location.', 'Status.', 'Requires a user request. Suppresses source evidence and affected summaries.'),
     'list_wakeups': Reference('What reminders are scheduled for the next two days?', 'Wake IDs, reasons, times and outcomes.'),
     'schedule_wakeup': Reference('Remind me at 5 PM to return the book.', 'The persisted wake, due time and expiry.',
                                  'Explicit reminders require a user request. A wake may schedule one bounded follow-up check.'),

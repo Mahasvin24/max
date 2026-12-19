@@ -11,14 +11,24 @@ struct ComposerView: View {
     var isSending = false
     var isFocused: FocusState<Bool>.Binding
     var onSend: () -> Void
+    var onTaskForm: () -> Void
 
     private var canSend: Bool {
         !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isSending
     }
 
     var body: some View {
-        SurfacePanel(cornerRadius: 16) {
+        SurfacePanel(cornerRadius: AppRadius.composer) {
             HStack(alignment: .bottom, spacing: 12) {
+                Button("Open task form", systemImage: "plus.circle", action: onTaskForm)
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.plain)
+                    .font(.system(size: 20))
+                    .foregroundStyle(Color.textSecondary)
+                    .frame(width: 32, height: 32)
+                    .disabled(isSending)
+                    .help("Open task form")
+
                 TextField("Message Max", text: $text, axis: .vertical)
                     .textFieldStyle(.plain)
                     .font(AppFont.message)
@@ -56,7 +66,7 @@ struct ComposerView: View {
             }
             .foregroundStyle(canSend ? Color.surface : Color.textSecondary)
             .frame(width: 32, height: 32)
-            .background(canSend ? Color.accentColor : Color.surfaceSelected, in: .circle)
+            .background(canSend ? Color.textPrimary : Color.surfaceSelected, in: .circle)
         }
         .buttonStyle(.plain)
         .disabled(!canSend)
@@ -68,6 +78,6 @@ struct ComposerView: View {
 #Preview {
     @Previewable @State var text = ""
     @Previewable @FocusState var focused: Bool
-    ComposerView(text: $text, isFocused: $focused, onSend: {})
+    ComposerView(text: $text, isFocused: $focused, onSend: {}, onTaskForm: {})
         .padding().frame(width: 720).background(Color.surface).preferredColorScheme(.dark)
 }

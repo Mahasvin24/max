@@ -34,14 +34,30 @@ struct TrendsScreen: View {
         #endif
     }
 
-    @ViewBuilder private var content: some View {
-        trendSection("Reporting period") {
-            Picker("Range", selection: $filters.days) {
-                ForEach([7, 30, 90], id: \.self) { days in
-                    Text("\(days) days").tag(days)
-                }
+    private var period: some View {
+        Picker("Range", selection: $filters.days) {
+            ForEach([7, 30, 90], id: \.self) { days in
+                Text("\(days) days").tag(days)
             }
-            .pickerStyle(.segmented)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+    }
+
+    @ViewBuilder private var content: some View {
+        #if os(macOS)
+        HStack {
+            WorkspaceTitle(title: "Trends")
+            period.fixedSize()
+        }
+        if let report {
+            Text("\(WorkDate.day(report.start)) – \(WorkDate.day(report.end)) · \(report.timezone)")
+                .font(AppFont.caption).foregroundStyle(Color.textSecondary)
+            if let loadedFilters, loadedFilters != filters { Text("Showing results for the previous filters") }
+        }
+        #else
+        trendSection("Reporting period") {
+            period
             if let report, let loadedFilters {
                 Text("\(WorkDate.day(report.start)) – \(WorkDate.day(report.end)) · \(report.timezone)")
                     .font(.caption)
@@ -53,6 +69,7 @@ struct TrendsScreen: View {
                 }
             }
         }
+        #endif
         if let failure {
             #if os(macOS)
             WorkspaceNotice(message: failure) { Task { await load() } }
@@ -65,8 +82,17 @@ struct TrendsScreen: View {
         }
         if loading { ProgressView(report == nil ? "Loading trends" : "Refreshing trends") }
         if let report {
+            #if os(macOS)
+            if let data = report.dashboard, let insights = report.taskInsights {
+                DashboardView(data: data, insights: insights)
+            } else {
+                taskSection(report)
+                if let insights = report.taskInsights { taskInsights(insights) }
+            }
+            #else
             taskSection(report)
             if let insights = report.taskInsights { taskInsights(insights) }
+            #endif
         }
     }
 
@@ -110,7 +136,11 @@ struct TrendsScreen: View {
                         .accessibilityLabel("Week of \(WorkDate.day(week.week))")
                         .accessibilityValue("\(week.reopenings) reopenings")
                 }
+                #if os(macOS)
+                .chartForegroundStyleScale(["Completed": Color.workCompleted, "Reopened": Color.orange])
+                #else
                 .chartForegroundStyleScale(["Completed": Color.teal, "Reopened": Color.orange])
+                #endif
                 .chartXAxis {
                     AxisMarks(values: .automatic(desiredCount: 4)) { value in
                         AxisTick()
@@ -239,3 +269,152 @@ struct TrendsScreen: View {
         }
     }
 }
+
+#if os(macOS)
+private struct DashboardView: View {
+    let data: TrendsReport.Dashboard
+    let insights: TrendsReport.TaskInsights
+    private var days: [TrendsReport.Dashboard.Day] { data.daily }
+
+    var body: some View {
+        overview
+        section("Task activity") {
+            Chart(days) { day in
+                LineMark(x: .value("Day", day.day), y: .value("Tasks", day.completed))
+                    .foregroundStyle(by: .value("Activity", "Completed"))
+                LineMark(x: .value("Day", day.day), y: .value("Tasks", day.created))
+                    .lineStyle(StrokeStyle(lineWidth: 2, dash: [4, 3]))
+                    .foregroundStyle(by: .value("Activity", "Created"))
+            }
+            .chartForegroundStyleScale(["Completed": Color.workCompleted, "Created": Color.textSecondary])
+            .chartXAxis(.hidden).frame(height: 155)
+            range
+        }
+        consistency
+        deadlines
+        section("Completions by area") {
+            let areas = insights.areas.sorted { $0.completions > $1.completions }
+            if areas.isEmpty { Text("No activity in this period.") }
+            ForEach(areas) { area in
+                HStack {
+                    Text(area.area ?? "Inbox").frame(width: 140, alignment: .leading)
+                    ProgressView(value: Double(area.completions), total: Double(max(1, areas.first?.completions ?? 0)))
+                    Text(area.completions.formatted()).monospacedDigit().frame(width: 44)
+                }
+            }
+        }
+        section("Goal progress today") {
+            if data.goals.isEmpty { Text("No active goals.") }
+            ForEach(data.goals) { goal in
+                if let percent = goal.percent {
+                    LabeledContent(goal.title, value: "\(percent)%")
+                    ProgressView(value: Double(percent), total: 100)
+                        .tint(Color.workCompleted)
+                } else { LabeledContent(goal.title, value: "No weighted milestones") }
+            }
+        }
+        section("Scheduled hours") {
+            Chart(days) { day in
+                BarMark(x: .value("Day", day.day), y: .value("Hours", day.hours))
+                    .foregroundStyle(Color.purple)
+            }.chartXAxis(.hidden).frame(height: 115)
+            range
+            Text("Timed calendar events and work blocks. Overlaps count separately.").font(.caption)
+        }
+        section("Upcoming hard deadlines") {
+            Chart(days) { day in
+                BarMark(x: .value("Day", day.future), y: .value("Open tasks due", day.deadlines))
+                    .foregroundStyle(Color.orange)
+            }.chartXAxis(.hidden).frame(height: 105)
+            if let first = days.first, let last = days.last {
+                Text("\(WorkDate.day(first.future)) – \(WorkDate.day(last.future))").font(.caption)
+            }
+        }
+        DisclosureGroup("Daily values") {
+            ForEach(days) { day in
+                Text("\(WorkDate.day(day.day)) · \(day.created) added · \(day.completed) completed · \(day.hours.formatted()) hours")
+                Text("\(WorkDate.day(day.future)) · \(day.deadlines) due").foregroundStyle(.secondary)
+            }
+        }.font(.caption)
+    }
+
+    @ViewBuilder private var range: some View {
+        if let first = days.first, let last = days.last {
+            HStack { Text(WorkDate.day(first.day)); Spacer(); Text(WorkDate.day(last.day)) }
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Divider()
+            Text(title).font(AppFont.workspaceSection)
+            content()
+        }.padding(.top, 8).font(AppFont.sidebar)
+    }
+
+    private func rate(_ met: Int, _ missed: Int) -> String {
+        guard met + missed > 0 else { return "—" }
+        return (Double(met) / Double(met + missed)).formatted(.percent.precision(.fractionLength(0)))
+    }
+
+    private var overview: some View {
+        let total = days.reduce(0) { $0 + $1.completed }
+        let met = insights.weeks.reduce(0) { $0 + $1.hardDue.onTime }
+        let missed = insights.weeks.reduce(0) { $0 + $1.hardDue.missed }
+        return HStack(alignment: .top, spacing: 16) {
+            metric("Completed", String(total), "Prior \(data.previousCompleted)")
+            metric("On time", rate(met, missed), "Prior " + rate(data.previousOnTime, data.previousMissed))
+            metric("Open", String(insights.areas.reduce(0) { $0 + $1.open }), "Current")
+            metric("Overdue", String(insights.areas.reduce(0) { $0 + $1.hardOverdue }), "Current")
+        }.padding(.vertical, 6)
+    }
+
+    private func metric(_ name: String, _ value: String, _ note: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(name).font(AppFont.sidebar)
+            Text(value).font(AppFont.workspaceTitle).monospacedDigit()
+            Text(note).font(AppFont.caption).foregroundStyle(.secondary)
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var consistency: some View {
+        let peak = Double(max(1, days.map(\.completed).max() ?? 0))
+        return section("Daily completions") {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: min(15, max(days.count, 1)))) {
+                ForEach(days) { day in
+                    Text(day.completed.formatted()).font(AppFont.caption)
+                        .frame(maxWidth: .infinity, minHeight: 26)
+                        .background(Color.workCompleted.opacity(0.05 + 0.42 * Double(day.completed) / peak),
+                                    in: .rect(cornerRadius: 5))
+                        .help(WorkDate.day(day.day))
+                        .accessibilityLabel("\(WorkDate.day(day.day)), \(day.completed) completions")
+                }
+            }
+            range
+        }
+    }
+
+    private var deadlines: some View {
+        section("Hard deadline outcomes") {
+            Chart(insights.weeks) { week in
+                BarMark(x: .value("Week", String(week.week.suffix(5))), y: .value("Tasks", week.hardDue.onTime))
+                    .foregroundStyle(by: .value("Outcome", "On time"))
+                BarMark(x: .value("Week", String(week.week.suffix(5))), y: .value("Tasks", week.hardDue.missed))
+                    .foregroundStyle(by: .value("Outcome", "Missed"))
+                BarMark(x: .value("Week", String(week.week.suffix(5))), y: .value("Tasks", week.hardDue.unknown))
+                    .foregroundStyle(by: .value("Outcome", "Unknown"))
+            }.chartForegroundStyleScale(["On time": Color.workCompleted, "Missed": Color.orange, "Unknown": Color.secondary]).frame(height: 135)
+            Text("Weeks start Monday. The on-time rate excludes unknown outcomes.").font(.caption)
+            DisclosureGroup("Weekly outcomes") {
+                ForEach(insights.weeks) { week in
+                    let h = week.hardDue
+                    let s = week.softDue
+                    Text("\(WorkDate.day(week.week)) · Hard \(h.onTime) met, \(h.missed) missed, \(h.unknown) unknown")
+                    Text("Soft targets · \(s.onTime) met, \(s.missed) missed, \(s.unknown) unknown")
+                }
+            }.font(.caption)
+        }
+    }
+}
+#endif

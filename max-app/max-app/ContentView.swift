@@ -30,8 +30,9 @@ struct ContentView: View {
                 case .goals:
                     WorkScreen(store: workStore, onTalkToMax: { navigation.show(.chat) })
                 case .tasks:
-                    WorkScreen(store: workStore, onTalkToMax: { navigation.show(.chat) }, showsGoals: false)
+                    WorkScreen(store: workStore, onTalkToMax: { navigation.show(.chat) }, showsGoals: false).id("tasks")
                 case .calendar: CalendarScreen(page: .calendar, onTalkToMax: { navigation.show(.chat) })
+                case .trends: TrendsScreen()
                 case .settings: SettingsScreen()
                 case .chat:
                     ChatScreen(viewModel: viewModel, text: $navigation.draft, focusRequest: navigation.focusRequest) {

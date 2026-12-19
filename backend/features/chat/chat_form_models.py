@@ -14,7 +14,7 @@ class EventFields(WorkInput):
 
 
 class TaskFields(WorkInput):
-    area: str | None = Field(default=None, max_length=80)
+    area: str | None = Field(default=None, max_length=200)
     title: str | None = Field(default=None, max_length=200)
     notes: str | None = Field(default=None, max_length=4000)
     due_date: date | None = None

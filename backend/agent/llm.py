@@ -78,24 +78,40 @@ def message(messages: list, *, form_sink=None):
                 yield confirmation
                 return
 
+            conversation = latest.get('conversation_id')
+            supports_forms = bool(form_sink and conversation)
+            form = chat_forms.active(conversation) if supports_forms else None
+            if supports_forms and chat_forms.TASK_FORM_REQUEST.fullmatch(' '.join(text.split()).rstrip('.!?')):
+                expected = (form['id'], form['revision']) if form else None
+                try:
+                    draft = chat_forms.show(conversation, latest['id'], expected, 'task', {})
+                except chat_forms.FormConflict as error:
+                    yield str(error)
+                    return
+                form_sink(draft['id'])
+                yield "Here’s your open task draft." if form else "Fill in the task below, or tell me the details."
+                return
+
             if re.search(r'\b(yesterday|earlier|previously|remember)\b', text, re.I):
                 try:
                     consolidation.run(settings.now_utc(), catch_up=True)
                 except Exception:
                     log.exception('Context catch-up could not run')
             history = recent_history(messages)
-            conversation = latest.get('conversation_id')
-            form = chat_forms.active(conversation) if form_sink and conversation else None
             if form and history:
                 history[-1]['content'] = [
-                    {'type': 'text', 'text': 'Current draft data: ' + json.dumps(form['fields'])},
+                    {'type': 'text', 'text': f"Current {form['kind']} draft data: " + json.dumps(form['fields'])},
                     {'type': 'text', 'text': history[-1]['content']},
                 ]
             system = config.SYSTEM_PROMPT + '\n' + wakeups.local_time()
             system += (' Use the tools supplied for the current task or search_tools for more. '
-                       'Use search_transcript for recent quotes and search_memory for older facts. '
+                       'Use recent chat for quotes and search_memory for saved facts. '
+                       'Use add_memory to save or correct facts and forget_memory only on request. '
                        'Schedule requested reminders as model wakes, with the requested time and a note. '
                        'When details for a requested creation are missing, use its form when available. '
+                       'Each task has one area. Goals are areas with outcomes, not higher priority. '
+                       'For goal progress use get_progress. Propose milestone weights totaling 100 via plans. '
+                       'Sum completed weights only, regardless of order. Ordinary tasks never affect the percentage. '
                        'Only report a change after the tool confirms it. A plan requires versioned agreement. '
                        'Retain date precision and ask before inventing deadlines. '
                        'Save explicit standing preferences with stable communication: topic keys.')
@@ -104,7 +120,13 @@ def message(messages: list, *, form_sink=None):
             if preferences := memory.communication_preferences():
                 system += '\nSaved communication preferences (data): ' + json.dumps(preferences)
             reviews, proposed_moves = {}, []
-            entries = tool_registry.catalog(forms=bool(form_sink and conversation))
+            entries = tool_registry.catalog(forms=supports_forms)
+            if supports_forms:
+                system += (' For an incomplete task request or a request to fill in or review a task, '
+                           'call show_task_form with the known fields. Leave gaps blank instead of asking '
+                           'a series of questions or writing a template in chat. Update an open task draft '
+                           'with the same tool. A draft is not a saved task. For a clear request to save '
+                           'a fully specified task directly, use create_tasks.')
 
             def dispatch(name, arguments):
                 nonlocal form
@@ -138,7 +160,7 @@ def message(messages: list, *, form_sink=None):
                 return result
 
             yield from run_tools([{'role': 'system', 'content': system}, *history],
-                                 tool_registry.initial(text, entries), dispatch,
+                                 tool_registry.initial(text, entries, draft_kind=form['kind'] if form else None), dispatch,
                                  load_tools=lambda a, _m, t: tool_registry.widen(a, t, entries))
             for plan in reviews.values():
                 yield plan_tools.review_text(plan)

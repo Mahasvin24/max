@@ -1,4 +1,4 @@
-"""User-evidenced memories and recent-chat lookup."""
+"""Tools for saved memories backed by user messages."""
 from typing import Literal
 
 from pydantic import AwareDatetime, Field
@@ -26,9 +26,8 @@ class Forget(WorkInput):
 
 DEFINITIONS = {
     'search_memory': (Search, 'Search saved temporary and lasting user facts.'),
-    'search_transcript': (Search, 'Search unredacted messages in the last 24 hours of the shared chat.'),
-    'remember_context': (Remember, 'Save a user-stated fact. Use short_term with an expiry for temporary context, long_term for durable preferences. Correct a prior memory by memory_id.'),
-    'forget_context': (Forget, 'Remove a saved memory and suppress its source from model recall when the user asks to forget it.'),
+    'add_memory': (Remember, 'Save a user-stated fact. Use short_term with an expiry for temporary context, long_term for durable preferences. Correct a prior memory by memory_id.'),
+    'forget_memory': (Forget, 'Remove a saved memory and suppress its source from model recall when the user asks to forget it.'),
 }
 
 
@@ -37,9 +36,7 @@ def execute(name, arguments, source=None, *, background=False):
         value = DEFINITIONS[name][0].model_validate_json(arguments)
         if name == 'search_memory':
             return memory.for_agent(value.query)
-        if name == 'search_transcript':
-            return memory.search_transcript(value.query)
-        if name == 'forget_context':
+        if name == 'forget_memory':
             if background:
                 raise ValueError('Forgetting a saved fact requires a user request')
             return memory.forget(value.memory_id)

@@ -15,6 +15,15 @@ def answer(text):
 class PromptBudgetTests(TestCase):
     setUp = test_trial.TrialTests.setUp
 
+    def test_memory_tools_are_scoped_to_saved_facts(self):
+        for background in (False, True):
+            entries = tool_registry.catalog(background=background)
+            expected = {'search_memory', 'add_memory'}
+            if not background:
+                expected.add('forget_memory')
+            self.assertEqual({name for name, tool in entries.items() if tool.owner == 'memory'}, expected)
+            self.assertNotIn('search_transcript', entries)
+
     def test_shortlist_routes_common_requests_to_allowed_tools(self):
         entries = tool_registry.catalog(forms=True)
         fixtures = {
@@ -28,17 +37,31 @@ class PromptBudgetTests(TestCase):
             with self.subTest(text=text):
                 names = {item['function']['name'] for item in tool_registry.initial(text, entries)}
                 self.assertTrue(expected <= names - core)
-                self.assertLessEqual(len(names - core), 5)
+                self.assertLessEqual(len(names - core), 10)
                 self.assertTrue(core <= names)
                 if not expected:
                     self.assertEqual(names, core)
-        for text, name in (('forget my old address', 'forget_context'),
+        for text, name in (('forget my old address', 'forget_memory'),
                            ('snooze this task until tomorrow', 'snooze_task_wakeups')):
             self.assertIn(name, {item['function']['name'] for item in tool_registry.initial(text, entries)})
         background = tool_registry.catalog(background=True)
         tools = tool_registry.initial('write a task', background)
         tool_registry.widen({'query': 'create task action complete goal'}, tools, background)
         self.assertNotIn('task_action', {t['function']['name'] for t in tools})
+
+    def test_broad_message_gets_ten_distinct_feature_tools_including_open_editor(self):
+        entries = tool_registry.catalog(forms=True)
+        core = {name for name, item in entries.items() if item.owner in tool_registry.ALWAYS}
+        query = 'Create tasks, review goal progress, list deadlines and reschedule calendar meetings'
+        for draft in (None, 'calendar_event'):
+            with self.subTest(draft=draft):
+                tools = tool_registry.initial(query, entries, draft_kind=draft)
+                names = {tool['function']['name'] for tool in tools}
+                self.assertEqual(len(tools), len(names))
+                self.assertEqual(len(names - core), 10)
+                self.assertTrue(core <= names)
+                if draft:
+                    self.assertIn('show_event_form', names)
 
     def test_reply_uses_one_provider_call_after_tool_discovery(self):
         with patch.object(llm, 'client') as provider:
@@ -60,7 +83,7 @@ class PromptBudgetTests(TestCase):
         preference = {'fact': 'Skip the pep talk.', 'kind': 'long_term', 'topic': 'communication:encouragement'}
         with patch.object(llm, 'client') as provider:
             create = provider.with_options.return_value.messages.create
-            create.side_effect = [reply('remember_context', preference), answer('Got it.')]
+            create.side_effect = [reply('add_memory', preference), answer('Got it.')]
             self.assertEqual(''.join(llm.message([feedback])), 'Got it.')
         saved = memory.list_memories()[0]
 
@@ -78,5 +101,9 @@ class PromptBudgetTests(TestCase):
         system = fresh_prompt()
         self.assertIn('Short encouragement is fine.', system)
         self.assertNotIn('Skip the pep talk.', system)
-        memory.forget(saved['id'])
+        request = messages.create(thread, 'user', 'Forget my encouragement preference.')
+        with patch.object(llm, 'client') as provider:
+            create = provider.with_options.return_value.messages.create
+            create.side_effect = [reply('forget_memory', {'memory_id': saved['id']}), answer('Forgot it.')]
+            self.assertEqual(''.join(llm.message([request])), 'Forgot it.')
         self.assertNotIn('Saved communication preferences', fresh_prompt())

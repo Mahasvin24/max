@@ -9,6 +9,7 @@ final class WorkStore {
     typealias TaskLoader = (WorkTaskQuery, Int) async throws -> WorkPage<WorkTask>
     typealias ActionSender = (Int, String) async throws -> WorkTask
 
+    var fetchAll = false
     var scope: WorkScope = .all
     var taskFilter = "open"
     var goalFilter = "active"
@@ -66,7 +67,7 @@ final class WorkStore {
         let request = UUID()
         generation = request
         let selected = query
-        let count = loadedQuery == selected ? desiredTaskCount : 50
+        let count = fetchAll ? Int.max : (loadedQuery == selected ? desiredTaskCount : 50)
         isLoading = true
         defer { if generation == request { isLoading = false } }
         do {

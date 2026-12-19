@@ -1,6 +1,26 @@
 import Foundation
 
 nonisolated struct TrendsReport: Decodable {
+    struct Dashboard: Decodable {
+        struct Day: Decodable, Identifiable {
+            var id: String { day }
+            let day: String
+            let created, completed: Int
+            let hours: Double
+            let future: String
+            let deadlines: Int
+        }
+        struct Progress: Decodable, Identifiable {
+            let id: Int
+            let title: String
+            let percent: Int?
+        }
+        let daily: [Day]
+        let goals: [Progress]
+        let previousCompleted, previousOnTime, previousMissed: Int
+    }
+    let dashboard: Dashboard?
+
     struct Goal: Decodable, Identifiable {
         let id: Int
         let title: String
@@ -46,7 +66,8 @@ nonisolated struct TrendsReport: Decodable {
         }
 
         struct Area: Decodable, Identifiable {
-            var id: String { area.map { "area:" + $0 } ?? "unassigned" }
+            var id: String { groupKey ?? area.map { "area:" + $0 } ?? "unassigned" }
+            let groupKey: String?
             let area: String?
             let created: Int
             let open: Int

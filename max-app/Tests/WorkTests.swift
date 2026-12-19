@@ -211,3 +211,32 @@ struct WorkTests {
         #expect(navigation.draft == "An unfinished thought")
     }
 }
+
+extension WorkTests {
+    @Test func softFirstUntilHardDeadlinePasses() throws {
+        var item = task()
+        item.softDueDate = "2030-01-08"
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 0)!
+        func group(_ day: String) throws -> WorkTask.Group {
+            let now = try #require(WorkDate.parseInstant(day + "T12:00:00Z"))
+            return item.schedule(now: now, calendar: cal).group
+        }
+        #expect(try group("2030-01-07") == .tomorrow)
+        #expect(try group("2030-01-08") == .today)
+        #expect(try group("2030-01-09") == .missed)
+        #expect(try group("2030-01-11") == .overdue)
+        item.softDueDate = nil
+        #expect(try group("2030-01-10") == .today)
+    }
+
+    @Test func independentMilestonesIgnoreOrdinaryCompletions() {
+        let rows = [10, 20, 35, 20, 15].enumerated().map { i, weight in
+            var item = task(i, status: [0, 2].contains(i) ? "done" : "open")
+            item.milestoneWeight = weight
+            return item
+        }
+        #expect((rows + [task(9, status: "done")]).progressPercent == 45)
+        #expect([task()].progressPercent == nil)
+    }
+}

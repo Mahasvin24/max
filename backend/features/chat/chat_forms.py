@@ -1,9 +1,20 @@
 """Conversation-scoped drafts and idempotent form submission."""
 import json
+import re
 import uuid
 from urllib.error import URLError
 
 from database.helpers import _connection
+
+
+# Only match standalone requests. Keep task details and conversational edits
+# on the model path so Max can prefill the fields from context.
+TASK_FORM_REQUEST = re.compile(
+    r"(?:hey max[, ]+|max[, ]+)?(?:please )?(?:(?:can|could|would) you |i (?:want|need|would like) to )?"
+    r"(?:please )?(?:(?:create|add|make|start|open|show|give)(?: me)? (?:a |the )?|new )?"
+    r"(?:new |blank )?(?:task|to[- ]?do)(?: form| card)?(?: for me)?(?: please)?",
+    re.IGNORECASE,
+)
 
 
 class FormConflict(ValueError):
@@ -45,6 +56,9 @@ def _form(row, conn=None):
     result['fields'] = json.loads(row['fields'])
     if conn is not None and row['state'] == 'draft':
         result['options'] = _options(conn, row['kind'])
+        if row['kind'] == 'task':
+            result['areas'] = [r['name'] for r in conn.execute(
+                'SELECT name FROM work_areas WHERE goal_id IS NULL ORDER BY ordinary_key')]
     return result
 
 
@@ -132,6 +146,8 @@ def submit(conversation, values):
             fields |= values.validated_fields(row['kind'])
         if row['kind'] != 'calendar_event':
             record = _create_local(conn, row['kind'], fields)
+            if row['kind'] == 'task':
+                fields['area'] = record['area']
             return _complete(conn, values.id, fields, record['id'])
         event = EventCreate.model_validate(fields)
         if not google_calendar.configured() or not conn.execute(

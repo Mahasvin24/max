@@ -9,10 +9,6 @@
 import MarkdownUI
 import SwiftUI
 
-/// A message from Max: full width, no bubble, no avatar.
-///
-/// The asymmetry with `UserMessageView` is deliberate — it's what separates an
-/// assistant transcript from a messenger conversation.
 struct AssistantMessageView: View {
     let content: String
 
@@ -21,7 +17,10 @@ struct AssistantMessageView: View {
             Markdown(content)
                 .markdownTheme(.max)
                 .textSelection(.enabled)
-            Spacer(minLength: 0)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 11)
+                .background(Color.surfaceHover, in: UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: 5, bottomTrailingRadius: 18, topTrailingRadius: 18))
+            Spacer(minLength: 42)
         }
     }
 }

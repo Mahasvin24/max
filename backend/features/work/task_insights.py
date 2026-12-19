@@ -1,5 +1,6 @@
 """Task activity, deadline outcomes, and upcoming workload from stored work."""
 import json
+from collections import Counter
 from datetime import date, datetime, time, timedelta
 from itertools import groupby
 from zoneinfo import ZoneInfo
@@ -97,9 +98,11 @@ def summarize(start, end, activity, current, history, now, zone, area=None, goal
                 'hard': {'on_time': 0, 'late': 0, 'unknown': 0},
                 'soft': {'on_time': 0, 'late': 0, 'unknown': 0}}
 
-    def area_stats(name):
-        return areas.setdefault(area_key(name), {'area': name, 'open': 0, 'hard_overdue': 0,
-                                                 'soft_overdue': 0, 'last_completion': None, **stats()})
+    def area_stats(row):
+        key = row['area_group']
+        return areas.setdefault(key, {'area': row['area_name'], 'area_id': row['area_id'],
+                                     'goal_id': row['area_goal_id'], 'group_key': key, 'open': 0,
+                                     'hard_overdue': 0, 'soft_overdue': 0, 'last_completion': None, **stats()})
 
     for offset in range((end - start).days + 1):
         week = monday(start + timedelta(days=offset)).isoformat()
@@ -110,7 +113,7 @@ def summarize(start, end, activity, current, history, now, zone, area=None, goal
     for task in current:
         if filter_key is not None and area_key(task['area']) != filter_key:
             continue
-        counts = area_stats(task['area'])
+        counts = area_stats(task)
         if task['status'] == 'open':
             counts['open'] += 1
             for kind in ('hard', 'soft'):
@@ -123,7 +126,7 @@ def summarize(start, end, activity, current, history, now, zone, area=None, goal
         day = activity_day(row, zone)
         if not start <= day <= end:
             continue
-        counts = area_stats(row['area'])
+        counts = area_stats(row)
         week = weeks[monday(day).isoformat()]
         key = 'created' if row['action'] == 'created' else 'completions'
         counts[key] += 1
@@ -137,8 +140,30 @@ def summarize(start, end, activity, current, history, now, zone, area=None, goal
     for week, kind, outcome in deadline_outcomes(history, start, now, zone, filter_key, goal_id):
         weeks[week][kind + '_due'][outcome] += 1
     return {'start': start.isoformat(), 'end': end.isoformat(), 'timezone': zone.key,
-            'areas': [areas[key] for key in sorted(areas, key=lambda key: (key is None, key or ''))],
+            'areas': _area_rows(areas.values()),
             'weeks': list(weeks.values())}
+
+
+def _area_rows(areas):
+    ordered = sorted(areas, key=lambda row: (row['area'] is None, area_key(row['area']) or '', row['group_key']))
+    labels = Counter(row['area'] for row in ordered)
+    # Older clients use the label as the row ID, so reserve even existing labels
+    # that happen to contain one of these suffixes.
+    used = set(labels)
+    for row in ordered:
+        name = row['area']
+        if labels[name] == 1:
+            continue
+        if row['goal_id'] is not None:
+            suffix = f"Goal {row['goal_id']}"
+        else:
+            suffix = 'Area' if row['area_id'] is not None else 'Historical'
+        label = f"{name or 'No area'} · {suffix}"
+        while label in used:
+            label += ' · ' + row['group_key']
+        used.add(label)
+        row['area'] = label
+    return ordered
 
 
 def report(days=30, goal_id=None, area=None, now=None):

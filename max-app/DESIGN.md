@@ -1,7 +1,9 @@
-# Max's dark UI foundation
+# Max for Mac
 
-The visual reference is **Soft sidebar · Deeper black**. Opaque neutral surfaces,
-system typography, and continuous rounded corners keep the main window quiet.
+The main window follows the system appearance. Use neutral ink and paper for navigation,
+controls and messages. Reverse the foreground on outgoing bubbles. Reserve green
+for progress and completion, orange for deadlines and the current hour, and
+purple for scheduled work. Use SF Pro through the system font.
 
 Max is primarily a personal tool for Mahasvin. Optimize for his daily workflow
 and keep controls and copy purposeful.
@@ -10,11 +12,11 @@ and keep controls and copy purposeful.
 
 Start with the question the screen answers and the next action someone can take.
 Plans puts review next to a draft. Calendar puts the current range beside week
-navigation. Goals puts search and filters directly above the tasks they affect.
+navigation. Goals opens a grid of progress cards. Tasks keeps area and status filters above the list.
 Settings keeps the profile gear as its entry point and puts service status next
 to the corresponding action.
 
-- Use the 26 pt `AppFont.workspaceTitle` for the workspace name and the 15 pt
+- Use the 28 pt `AppFont.workspaceTitle` for the workspace name and the 15 pt
   `AppFont.workspaceSection` for meaningful groups. Use 14 pt body text and
   12 pt metadata. Use one alignment for titles, sections, and controls.
 - For a single scrolling column, use `WorkspaceCanvas` and its 720 pt maximum
@@ -23,7 +25,7 @@ to the corresponding action.
   full workspace width.
 - Use native buttons, menus, pickers, and secure inputs. Give icon controls a
   visible hover or selection state and an accessible name that describes the
-  action. Keep keyboard focus visible. Use the neutral prominent style for
+  action. Keep keyboard focus visible. Use the prominent style for
   an action that commits a change, such as Confirm plan or Save connection.
 - Use sentence case and action verbs. Give empty states a next step, name the
   scope of filtered results, and put errors beside the failed action. A retry
@@ -66,24 +68,19 @@ Do not add a second theme manager or embed color literals in view code.
 
 | Role | Asset | Dark value |
 | --- | --- | --- |
-| Canvas | Surface | #181818 |
-| Sidebar | SurfaceSecondary | #1D1D1D |
-| Composer and cards | SurfaceElevated | #202020 |
-| User message | BubbleUser | #202020 |
-| Selection | SurfaceSelected | #303030 |
-| Hover | SurfaceHover | #252525 |
-| Border | BorderSubtle | #353535 |
-| Primary text | TextPrimary | #E4E4E4 |
-| Secondary text | TextSecondary | #A0A0A0 |
-| Sidebar labels | SidebarForeground | #D4D4D4 |
-| Primary action | AccentColor | #EDEDED |
+| Canvas | Surface | #141414 |
+| Sidebar | SurfaceSecondary | #090909 |
+| Composer and cards | SurfaceElevated | #242424 |
+| User message | BubbleUser | #F4F4F4 |
+| Selection | SurfaceSelected | #393939 |
+| Hover and Max messages | SurfaceHover | #2C2C2C |
+| Border | BorderSubtle | #3C3C3C |
+| Primary text | TextPrimary | #FAFAFA |
+| Secondary text | TextSecondary | #B8B8B8 |
+| Sidebar labels | SidebarForeground | #CDCDCD |
+| Primary action | AccentColor | #FAFAFA |
 
-Custom colors include high-contrast variants. Existing light values are retained
-for future light-mode work; main window and popover currently prefer dark mode.
-Disabled controls may be dimmer, but readable content uses the primary/secondary
-text tokens. Links are underlined. Information never depends on color alone.
-
-The approved Soft typography uses the rounded system design for the main chat:
+The menu bar popover retains its local appearance. Use the system font for chat with
 a 38 pt medium greeting, 14 pt introduction, and 15 pt messages/input, including
 Markdown. Code stays monospaced. The sidebar uses the default system sans:
 14 pt regular rows with 34 pt row height and 2 pt between rows, plus a 22 pt
@@ -110,11 +107,11 @@ Geometry and regeneration commands live in [`../logo/README.md`](../logo/README.
 - An empty timeline uses the Max mark and an invitation to start chatting.
   Connection failures offer Retry and a route to Settings.
 - The gear beside the profile in the sidebar footer opens Settings, with
-  Integrations and Trends. Chat and Routine retain their workspace indicator.
+  Integrations, Memory, History, Data, and Advanced. Trends has its own sidebar row.
 - Return sends; Shift-Return inserts a newline. Text remains editable during a
   response, but Send stays disabled until completion or failure.
 - The native composer input starts at two lines, grows to six, then scrolls.
-- Chat uses one reading column with date dividers, speaker names, local times,
+- Chat uses one reading column with date dividers, alternating bubbles, local times,
   and Telegram labels. New replies follow the bottom when the reader is there.
   Loading older messages preserves the reader's position.
 - Unbuilt features remain visibly disabled with tooltips. They perform no actions.
@@ -196,21 +193,20 @@ Goals and Tasks are separate workspaces backed by the same task records.
 Workspace changes preserve the current conversation and unsent draft.
 New chat intentionally clears both.
 
-The view answers “what have I committed to, and what work is still open?” using
-a goal navigation column and task rows. It reuses the neutral asset palette,
-existing fonts/spacing, selected navigation rows, and completed-state color.
-Goal counts state open/completed task totals, not estimated goal progress.
-Completed and archived goals remain accessible through the goal filter; tasks
-support Open, Completed, Cancelled and All plus area and action search. Tasks
-offers an optional goal filter. Rows show "Area - Action" and distinguish hard
-deadlines from soft targets. Task metadata preserves date-only precision.
+Goals opens a grid. Selecting a card shows the goal’s milestones and tasks.
+Max proposes independent weights totaling 100 in a versioned plan. Progress
+sums completed weights. Reopening a milestone subtracts its weight.
 
-Direct task actions wait for server confirmation; failed actions retain current
-state and offer Retry. The store preserves last-good data, rejects stale reads,
-and refreshes on entry/activation, after successful actions, and every 15 seconds
-while visible and active. New Task accepts area and action, with optional goal
-and deadlines. Weekly repeats create a bounded batch of individually completable
-tasks. The row actions menu edits or cancels a task. There is no offline action
-queue. Shared Foundation models/store and testable navigation
-are included in the Swift package tests. See `../docs/WORK_MILESTONE.md` for the
-acceptance evidence, native rendering method, and trial limits.
+Every task has one area. Some areas represent goals. Group open tasks by soft
+target, then by hard deadline when no soft target exists. A missed target
+remains distinct from an overdue hard deadline. Show both dates.
+
+Create and edit work through chat or its inline forms. Submitted forms collapse
+into expandable confirmations. Direct check-offs wait for server confirmation
+and preserve retry state. The Mac workspace loads all pages for grouping and
+refreshes every 15 seconds while active.
+
+Calendar opens in Week, remembering Day, Week, Month, or a custom duration
+after selection. Trends uses the selected time range for activity and outcomes,
+current values for open work and goals, and an equal forward range for upcoming
+deadlines.

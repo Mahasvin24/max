@@ -58,7 +58,9 @@ struct ChatScreen: View {
 
             if viewModel.timelineLoaded {
                 ComposerView(text: $text, isSending: viewModel.isSending || viewModel.isSubmittingForm,
-                             isFocused: $isComposerFocused, onSend: send)
+                             isFocused: $isComposerFocused, onSend: send, onTaskForm: {
+                                 Task { await viewModel.sendMessage(text: "Open the task form") }
+                             })
                     .frame(maxWidth: Self.contentWidth)
                     .padding(.horizontal, AppSpacing.xl)
                     .padding(.bottom, AppSpacing.xl)

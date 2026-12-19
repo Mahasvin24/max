@@ -12,7 +12,7 @@ The release implements one chat and four tabs across Mac and iPhone. Paths and r
 | Wake schedule | A six-hour heartbeat, timed deadlines 30 minutes ahead, date-only deadlines at 9 AM local, and one workload check each week when at least three eligible tasks are due over the upcoming week. Max can schedule bounded follow-ups and snooze task nudges until one recheck. |
 | Outreach | The scheduler supplies reasons and evidence. Only the model can author wake messages. Quiet hours are 11 PM to 7:30 AM. A requested reminder can run during quiet hours and can be retried until the earlier of its expiry or one hour after its due time. |
 | Calendar authority | Max can move an open task's work block into free time. A background Google move requires fresh primary-calendar details, ownership, a complete guestless attendee list, an ordinary timed event and its current version. Other moves use a confirmation proposal. |
-| Tool discovery | Rank applicable feature tools by names, descriptions, examples and synonyms. Start with up to five feature tools plus the shared wake, memory and search tools. A search can surface more tools within the same turn. |
+| Tool discovery | Rank applicable feature tools by names, descriptions, examples and synonyms. Start with up to ten feature tools per chat message or five per background wake, plus the shared wake, memory and search tools. A search can surface more tools within the same turn. |
 | Hosted reset | Use a new SQLite file and generation. Keep the old store and rollback snapshot private. Fence old native clients and Telegram updates. Reconnect Google through OAuth and rebuild its cache. |
 
 ## Research applied

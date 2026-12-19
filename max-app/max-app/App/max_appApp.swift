@@ -17,8 +17,7 @@ struct max_appApp: App {
         WindowGroup(id: "main") {
             ContentView()
                 .onAppear { appIconDelegate.openMainWindow = { openWindow(id: "main") } }
-                .preferredColorScheme(.dark)
-                .tint(Color.accentColor)
+                .tint(Color.textPrimary)
         }
         .defaultSize(width: 1536, height: 864)
         .windowToolbarStyle(.unifiedCompact(showsTitle: false))

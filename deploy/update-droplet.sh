@@ -1,35 +1,26 @@
 #!/usr/bin/env bash
-# Deploy the backend from a committed revision using the Mac's existing SSH access.
+# Deploy the backend from an exact commit to the current hosted generation.
 set -euo pipefail
 
-if [[ $# -lt 1 || $# -gt 2 ]]; then
-  echo "Usage: $0 SSH_TARGET [GIT_REVISION]" >&2
-  exit 2
+if [[ $# -lt 1 || $# -gt 3 || ( $# -eq 3 && $3 != --rehearse ) ]]; then
+    printf 'Usage: %s SSH_TARGET [GIT_REVISION [--rehearse]]\n' "$0" >&2
+    exit 2
 fi
 
 target=$1
 cd "$(dirname "$0")/.."
 revision=$(git rev-parse --verify "${2:-HEAD}^{commit}")
-echo "Deploying $revision to $target"
-
-git archive --format=tar "$revision" backend ':(exclude)backend/database/data.db' |
-  ssh "$target" 'set -eu
-    cd /opt/max
-    stage=$(mktemp -d /opt/max/.update.XXXXXX)
-    trap '"'"'rm -rf "$stage"'"'"' EXIT
-    tar -xf - -C "$stage"
-    test -f "$stage/backend/wsgi.py"
-    test -x backend/.venv/bin/python
-    if ! cmp -s "$stage/backend/requirements.txt" backend/requirements.txt; then
-      backend/.venv/bin/pip install -r "$stage/backend/requirements.txt"
-    fi
-    cp -R "$stage/backend/." backend/
-    systemctl restart max-web
-    curl --retry 6 --retry-connrefused --retry-delay 1 --max-time 5       -fsS http://127.0.0.1:8000/health
-    echo
-    for service in max-worker max-telegram; do
-      if systemctl is-active --quiet "$service"; then
-        systemctl restart "$service"
-        systemctl is-active "$service"
-      fi
-    done'
+mode=activate
+if [[ ${3:-} == --rehearse ]]; then mode=rehearse; fi
+bundle=$(mktemp)
+trap 'rm -f "$bundle"' EXIT
+git archive --format=tar "$revision" backend deploy/update-host.sh ':(exclude)backend/database/data.db' >"$bundle"
+ssh_options=(-o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10)
+incoming=$(ssh "${ssh_options[@]}" "$target" 'umask 077; mktemp /opt/max/.update-incoming.XXXXXX')
+[[ $incoming =~ ^/opt/max/\.update-incoming\.[a-zA-Z0-9]+$ ]]
+if ! scp -q "${ssh_options[@]}" "$bundle" "$target:$incoming"; then
+    ssh "${ssh_options[@]}" "$target" "rm -f -- '$incoming'"
+    exit 1
+fi
+tar -xOf "$bundle" deploy/update-host.sh |
+    ssh "${ssh_options[@]}" "$target" "bash -s -- '$incoming' '$revision' '$mode'"

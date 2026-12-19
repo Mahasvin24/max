@@ -12,7 +12,7 @@ DIGEST_ROWS = (
 )
 WORK_TABLES = (
     'replaced_work_blocks', 'work_blocks', 'goal_milestones', 'plan_reviews', 'plan_versions',
-    'plans', 'work_task_submissions', 'work_history', 'work_tasks', 'work_goals',
+    'plans', 'work_task_submissions', 'work_history', 'work_tasks', 'work_areas', 'work_goals',
 )
 
 

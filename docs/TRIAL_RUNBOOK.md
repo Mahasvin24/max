@@ -21,7 +21,13 @@ The launcher uploads only the committed backend and deployment scripts. The host
 
 The old database path and original release remain available for rollback. Keep the path printed by the cutover. A failed activation restores the previous web service with outbound transports paused. Recovery copies the private SQLite snapshot before cancelling old pending delivery.
 
-For an ordinary update within the active generation, use `./deploy/update-droplet.sh TARGET COMMIT`. It restarts the services without switching databases.
+## Update the active generation
+
+Run `./deploy/update-droplet.sh TARGET COMMIT --rehearse` to test the exact candidate against a private SQLite copy on the host. The running services continue to serve the existing store during rehearsal.
+
+Use `./deploy/update-droplet.sh TARGET COMMIT` to activate it. The updater pauses the active Max services, checks a SQLite snapshot, replaces the source directory, and runs the migration against the existing store before starting the web service. It checks authenticated reads and the generation before restarting the previously active worker and Telegram bridge.
+
+Keep both rollback paths printed by the update. A failure before the web service starts triggers restoration of the old backend and, if migration began, the database snapshot. If a check fails after the web service starts, keep the live database and review any writes and deliveries before deciding whether to restore the snapshot. The backup is from before the update.
 
 ## After activation
 

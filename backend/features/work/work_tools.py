@@ -19,12 +19,12 @@ class TaskID(WorkInput):
 class TaskTrends(WorkInput):
     days: Literal[7, 30, 90] = 30
     goal_id: int | None = Field(default=None, gt=0)
-    area: str | None = Field(default=None, min_length=1, max_length=80)
+    area: str | None = Field(default=None, min_length=1, max_length=200)
 
 
 class Workload(WorkInput):
     days: int = Field(default=7, ge=1, le=30)
-    area: str | None = Field(default=None, min_length=1, max_length=80)
+    area: str | None = Field(default=None, min_length=1, max_length=200)
 
 
 class TaskTime(TaskID):
@@ -67,9 +67,9 @@ DEFINITIONS = {
     'find_task_time': (TaskTime,'Suggest time slots for an open task using accepted blocks and synced calendar, before the hard deadline when present. Pass a duration estimate and optionally local date and hour bounds. Slots are provisional if calendar_coverage is not synced. Does not reserve time.'),
     'get_work_history': (HistoryQuery,'Read source-backed changes and reported completion dates for a goal or task. History is not proof of current completion after a later reopening.'),
     'create_goal': (GoalCreate,'Save an explicitly requested or user-agreed goal. Assistant suggestions are not agreement. Query existing goals first. Preserve date-only target_date; leave an unspecified target unset.'),
-    'create_tasks': (TaskBatch,'Save 1–20 explicitly requested or user-agreed tasks atomically. Share the area and action (title) separately. Tasks can be standalone or linked to a known goal_id. Hard deadline: due_date or due_at. Soft target: soft_due_date or soft_due_at. Use date-only or a timezone-aware instant for each. For a bounded recurring request, save separately dated occurrences.'),
+    'create_tasks': (TaskBatch,'Save 1–20 explicitly requested or user-agreed tasks atomically. Share the area and action (title) separately. Each task belongs to one area. For a goal area supply goal_id instead of area. Otherwise use area or Inbox. Hard deadline: due_date or due_at. Soft target: soft_due_date or soft_due_at. Use date-only or a timezone-aware instant for each. For a bounded recurring request, save separately dated occurrences.'),
     'update_goal': (EditGoal,'Edit a known goal only as requested/agreed by the user. Read its ID first. Supply only changed fields; null target_date clears it. Never silently change a goal because progress slipped.'),
-    'update_task': (EditTask,'Edit a known task as requested/agreed. Read its ID first. Supply only changed fields; goal_id=null unassigns. To switch deadline precision explicitly clear the other field of that deadline.'),
+    'update_task': (EditTask,'Edit a known task as requested/agreed. Read its ID first. Supply only changed fields. A goal is an area. Set goal_id for goal areas or set area for ordinary areas. To switch deadline precision explicitly clear the other field of that deadline.'),
     'goal_action': (ActGoal,'Record an explicitly reported goal completion, reopening, or archive. Closing a goal never changes its tasks. Preserve reported_date or timezone-aware reported_at if supplied; never infer completion.'),
     'task_action': (ActTask,'Record explicitly reported completion, reopening, or cancellation of a known task. User reports are trusted. Preserve a reported date/time separately from recording time; use reported_date for yesterday without an exact time. Never infer completion from silence or a passed deadline.'),
 }

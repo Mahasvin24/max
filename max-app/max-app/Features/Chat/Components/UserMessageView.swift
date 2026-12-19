@@ -15,10 +15,10 @@ struct UserMessageView: View {
         HStack {
             Spacer(minLength: AppSpacing.xxl)
             Text(content)
-                .messageTextStyle()
+                .font(AppFont.message).foregroundStyle(Color.surface).textSelection(.enabled).lineSpacing(2)
                 .padding(.horizontal, AppSpacing.l)
                 .padding(.vertical, AppSpacing.m)
-                .background(Color.bubbleUser, in: .rect(cornerRadius: AppRadius.bubble))
+                .background(Color.bubbleUser, in: UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: 18, bottomTrailingRadius: 5, topTrailingRadius: 18))
         }
     }
 }

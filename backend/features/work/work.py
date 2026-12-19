@@ -27,6 +27,11 @@ def initialize():
             description TEXT NOT NULL DEFAULT '', target_date TEXT,
             status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','completed','archived')),
             created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS work_areas (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL, ordinary_key TEXT UNIQUE,
+            goal_id INTEGER UNIQUE REFERENCES work_goals(id) ON DELETE CASCADE,
+            CHECK((ordinary_key IS NULL) != (goal_id IS NULL)));
         CREATE TABLE IF NOT EXISTS work_tasks (
             id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL,
             notes TEXT NOT NULL DEFAULT '', goal_id INTEGER REFERENCES work_goals(id),
@@ -52,6 +57,23 @@ def initialize():
         for column in ('area', 'soft_due_date', 'soft_due_at'):
             if column not in columns:
                 c.execute(f'ALTER TABLE work_tasks ADD COLUMN {column} TEXT')
+        if 'milestone_weight' not in columns:
+            c.execute('ALTER TABLE work_tasks ADD COLUMN milestone_weight INTEGER CHECK(milestone_weight BETWEEN 1 AND 100)')
+            c.execute('ALTER TABLE work_tasks ADD COLUMN milestone_order INTEGER')
+        if 'area_id' not in columns:
+            c.execute('ALTER TABLE work_tasks ADD COLUMN area_id INTEGER REFERENCES work_areas(id)')
+        c.execute("""INSERT OR IGNORE INTO work_areas(name,goal_id) SELECT title,id FROM work_goals""")
+        for row in c.execute('SELECT id,area,goal_id FROM work_tasks WHERE area_id IS NULL').fetchall():
+            values = dict(row)
+            _association(c, values)
+            c.execute('UPDATE work_tasks SET area_id=? WHERE id=?', (values['area_id'], row['id']))
+            if row['area'] != values['area']:
+                _rename_area(c, row, values['area'], now(), 'app', None)
+
+
+def _rename_area(c, row, title, at, origin, source):
+    c.execute('UPDATE work_tasks SET area=?,updated_at=? WHERE id=?', (title, at, row['id']))
+    _history(c, 'task', row['id'], 'updated', {'area': {'before': row['area'], 'after': title}}, at, origin, source)
 
 
 def _table(kind):
@@ -62,13 +84,17 @@ def _table(kind):
 
 def _get(c, kind, identifier):
     table = _table(kind)
-    row = c.execute(f'SELECT * FROM {table} WHERE id=?', (identifier,)).fetchone()
+    membership = (', EXISTS(SELECT 1 FROM goal_milestones WHERE task_id=work_tasks.id) AS is_milestone'
+                  if kind == 'task' else '')
+    row = c.execute(f'SELECT *{membership} FROM {table} WHERE id=?', (identifier,)).fetchone()
     if row is None:
         raise WorkNotFound(f'{kind.title()} not found')
     result = dict(row)
     if kind == 'goal':
         for status, key in [('open','open_task_count'), ('done','completed_task_count')]:
             result[key] = c.execute('SELECT COUNT(*) FROM work_tasks WHERE goal_id=? AND status=?', (identifier,status)).fetchone()[0]
+    else:
+        result['is_milestone'] = bool(result['is_milestone'])
     return result
 
 
@@ -91,9 +117,17 @@ def _history(c, kind, identifier, action, changes, at, origin, source_message_id
 
 
 def _association(c, values):
+    """Resolve one area; project its name and optional goal ID for existing clients and history."""
     if values.get('goal_id') is not None:
-        if not c.execute('SELECT 1 FROM work_goals WHERE id=?',(values['goal_id'],)).fetchone():
+        area = c.execute('SELECT * FROM work_areas WHERE goal_id=?', (values['goal_id'],)).fetchone()
+        if area is None:
             raise ValueError('Associated goal does not exist')
+    else:
+        name = values.get('area') or 'Inbox'
+        key = area_key(name)
+        c.execute('INSERT OR IGNORE INTO work_areas(name,ordinary_key) VALUES(?,?)', (name, key))
+        area = c.execute('SELECT * FROM work_areas WHERE ordinary_key=?', (key,)).fetchone()
+    values.update(area_id=area['id'], area=area['name'], goal_id=area['goal_id'])
 
 
 def _validate_task(c, values):
@@ -120,6 +154,8 @@ def _create(c, kind, values, origin, source_message_id):
     marks = ','.join('?' for _ in fields)
     identifier = c.execute(f"INSERT INTO {_table(kind)} ({','.join(fields)},created_at,updated_at) VALUES({marks},?,?)",
                            (*values.values(),at,at)).lastrowid
+    if kind == 'goal':
+        c.execute('INSERT INTO work_areas(name,goal_id) VALUES(?,?)', (values['title'], identifier))
     _history(c,kind,identifier,'created',{key:{'before':None,'after':value} for key,value in values.items()},at,origin,source_message_id)
     return _get(c,kind,identifier)
 
@@ -185,7 +221,14 @@ def update_in_transaction(c, kind, identifier, patch, origin, source_message_id)
     merged.update(patch)
     (GoalCreate if kind=='goal' else TaskCreate).model_validate(merged)
     if kind == 'task':
+        if 'area' in patch and 'goal_id' not in patch and area_key(patch['area']) != area_key(old['area']):
+            merged['goal_id'] = None
+        if 'goal_id' in patch and not patch['goal_id'] and 'area' not in patch:
+            merged['area'] = None
+        if old['is_milestone'] and merged['goal_id'] != old['goal_id']:
+            raise ValueError('Milestones must stay in their goal area')
         _validate_task(c, merged)
+        patch = patch | {k: merged[k] for k in ('area_id', 'area', 'goal_id')}
     changes = {key:{'before':old[key],'after':value} for key,value in patch.items() if old[key] != value}
     if changes:
         at = now()
@@ -193,6 +236,10 @@ def update_in_transaction(c, kind, identifier, patch, origin, source_message_id)
         c.execute(f"UPDATE {_table(kind)} SET {','.join(key+'=?' for key in fields)},updated_at=? WHERE id=?",
                   (*[patch[key] for key in fields],at,identifier))
         _history(c,kind,identifier,'updated',changes,at,origin,source_message_id)
+        if kind == 'goal' and 'title' in changes:
+            c.execute('UPDATE work_areas SET name=? WHERE goal_id=?', (patch['title'], identifier))
+            for row in c.execute('SELECT id,area FROM work_tasks WHERE goal_id=?', (identifier,)).fetchall():
+                _rename_area(c, row, patch['title'], at, origin, source_message_id)
     return _get(c,kind,identifier)
 
 

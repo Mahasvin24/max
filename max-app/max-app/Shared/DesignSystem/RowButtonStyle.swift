@@ -19,7 +19,7 @@ struct RowButtonStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .font(AppFont.sidebar)
+                .font(AppFont.sidebar.weight(isSelected ? .semibold : .regular))
                 .labelStyle(.titleAndIcon)
                 .foregroundStyle(isSelected ? Color.textPrimary : Color.sidebarForeground)
                 .lineLimit(1)

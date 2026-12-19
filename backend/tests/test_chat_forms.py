@@ -98,5 +98,43 @@ class ChatFormTests(TestCase):
         for _ in range(2):
             self.assertEqual(self.client.post(path, json=body).json['state'], 'created')
         tasks = self.client.get('/work/tasks').json['items']
+        self.assertEqual(tasks[0]['area'], 'Finish research')
         self.assertEqual([(item['title'], item['due_date'], item['goal_id']) for item in tasks],
                          [('Write outline', '2030-01-08', task['options'][0]['id'])])
+
+    def test_task_shortcut_returns_editable_card_and_preserves_changes(self):
+        with patch.object(llm, 'client') as provider:
+            response = self.chat('Open the task form')
+            self.assertIn('event: done', response.text)
+            draft = self.client.get('/messages').json[-1]['form']
+            self.assertEqual((draft['kind'], draft['state'], draft['fields']), ('task', 'draft', {}))
+            update = {'id': draft['id'], 'revision': draft['revision'],
+                      'fields': {'title': 'Draft abstract', 'area': 'Research'}}
+            self.chat('Can you create a task?', update)
+            provider.with_options.assert_not_called()
+        cards = [row['form'] for row in self.client.get('/messages').json if 'form' in row]
+        self.assertEqual(len(cards), 1)
+        self.assertEqual(cards[0]['id'], draft['id'])
+        self.assertEqual(cards[0]['fields'], update['fields'])
+        self.assertEqual(self.client.get('/work/tasks').json['items'], [])
+        self.assertEqual(self.client.post('/chat/forms/submit', json={
+            'id': draft['id'], 'revision': cards[0]['revision']}).json['state'], 'created')
+        self.assertEqual(self.client.get('/work/tasks').json['items'][0]['title'], 'Draft abstract')
+
+    def test_task_form_available_for_assignment_and_followup(self):
+        with patch.object(llm, 'client') as provider:
+            create = provider.with_options.return_value.messages.create
+            for text, fields in [('Add an assignment for my class', {'area': 'Class'}),
+                                 ('Call it draft abstract', {'title': 'Draft abstract'})]:
+                create.side_effect = [reply('show_task_form', fields), reply(), text_stream('Ready to review.')]
+                response = self.chat(text)
+                self.assertIn('event: done', response.text)
+                self.assertIn('show_task_form', {t['name'] for t in create.call_args_list[0].kwargs['tools']})
+                create.reset_mock()
+        self.assertEqual(self.client.get('/messages').json[-1]['form']['fields'],
+                         {'area': 'Class', 'title': 'Draft abstract'})
+
+    def test_open_task_does_not_overwrite_other_draft(self):
+        event = self.shown()
+        self.assertIn('Review or discard', self.chat('Add a todo').text)
+        self.assertEqual([row['form'] for row in self.client.get('/messages').json if 'form' in row], [event])

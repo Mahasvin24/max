@@ -15,6 +15,7 @@ FORMS = {'show_event_form': 'calendar_event', 'show_task_form': 'task', 'show_go
 READ_WORK = {'list_goals', 'list_tasks', 'get_task', 'get_task_trends', 'get_task_workload',
              'find_task_time', 'get_work_history', 'get_goal_trends'}
 ALWAYS = {'memory', 'wakes', 'tool search'}
+MESSAGE_TOOL_LIMIT = 10
 WORD = re.compile(r'[a-z0-9]+')
 COMMON = set('a an and at can do for from get i in is it me my of on or the this to use what when with you your'.split())
 ALIASES = {'find_task_time':'schedule homework study focus slot free available availability',
@@ -23,7 +24,8 @@ ALIASES = {'find_task_time':'schedule homework study focus slot free available a
            'get_goal_trends':'goal milestones progress status objective',
            'list_calendar':'meeting appointment appointment agenda availability busy events',
            'get_calendar_trends':'scheduled time attendance calendar totals hours weekly',
-           'propose_plan':'plan project time block schedule reserve',
+           'propose_plan':'plan project time block schedule reserve milestone milestones weight weights reorder',
+           'get_progress':'progress milestone milestones completion percent weights',
            'move_work_block':'reschedule postpone move shift study block',
            'propose_calendar_move':'reschedule postpone move shift meeting appointment',
            'create_tasks':'add save new todo homework assignment task',
@@ -35,7 +37,7 @@ ALIASES = {'find_task_time':'schedule homework study focus slot free available a
            'list_goals':'objectives priorities projects goals',
            'create_calendar_event':'add book create meeting appointment event',
            'show_goal_form':'goal create form',
-           'show_task_form':'task create form',
+           'show_task_form':'task create form todo homework assignment',
            'show_event_form':'event create form'}
 DEPENDENCIES = {'get_task':'list_tasks','task_action':'list_tasks','update_task':'list_tasks','update_goal':'list_goals',
                 'goal_action':'list_goals','find_task_time':'list_tasks','move_work_block':'list_calendar',
@@ -74,7 +76,7 @@ def catalog(*, background=False, forms=False):
             permitted = (owner in ('wakes', 'memory') or name in READ_WORK or
                          name in {'list_calendar','get_calendar_trends','move_work_block','propose_calendar_move',
                                   'update_task','update_goal'})
-            permitted = permitted and name != 'forget_context'
+            permitted = permitted and name != 'forget_memory'
             if background and not permitted:
                 continue
             effect = 'Read' if readable else 'Change'
@@ -94,7 +96,7 @@ def tokens(value):
     return set(WORD.findall(value.casefold())) - COMMON
 
 
-def pick(query, entries, *, omit=(), limit=5):
+def pick(query, entries, *, omit=(), limit=MESSAGE_TOOL_LIMIT):
     words = tokens(query)
     ranked = []
     for item in entries.values():
@@ -118,9 +120,15 @@ def pick(query, entries, *, omit=(), limit=5):
     return selected[:limit]
 
 
-def initial(query, entries):
+def initial(query, entries, *, draft_kind=None, limit=MESSAGE_TOOL_LIMIT):
     names = [item.name for item in entries.values() if item.owner in ALWAYS]
-    return [entries[name].definition() for name in names + pick(query, entries)]
+    # Keep the open editor available even for follow-ups like "tomorrow at 3".
+    editors = [name for name, kind in FORMS.items() if kind == draft_kind and name in entries]
+    selected = pick(query, entries, omit=editors, limit=limit - len(editors))
+    if 'create_tasks' in selected and 'show_task_form' in entries and 'show_task_form' not in editors:
+        editors.append('show_task_form')
+        selected = pick(query, entries, omit=editors, limit=limit - len(editors))
+    return [entries[name].definition() for name in names + editors + selected]
 
 
 def widen(arguments, tools, entries):

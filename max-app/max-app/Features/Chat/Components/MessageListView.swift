@@ -48,6 +48,7 @@ struct MessageListView: View {
             .padding(.vertical, 20)
             .frame(maxWidth: .infinity, alignment: .top)
         }
+        .defaultScrollAnchor(.bottom, for: .initialOffset)
         .scrollPosition($position)
         .onChange(of: lastSubmittedMessageID) { _, id in
             if id != nil {
@@ -77,14 +78,18 @@ struct MessageListView: View {
     }
 
     private func messageRow(_ message: MessageResponse) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                if !message.isFromUser {
-                    LogoMark(size: 13).accessibilityHidden(true)
+        VStack(alignment: message.isFromUser ? .trailing : .leading, spacing: 5) {
+            if !message.content.isEmpty {
+                if message.isFromUser {
+                    UserMessageView(content: message.content)
+                } else {
+                    AssistantMessageView(content: message.content)
                 }
-                Text(message.speaker)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(Color.textPrimary)
+            }
+            if let form = message.form, ChatFormCard.supports(form.kind), let model {
+                ChatFormCard(form: form, model: model)
+            }
+            HStack(spacing: 6) {
                 if message.source == "telegram" { Text("Telegram") }
                 if let timestamp = message.timestamp {
                     Text(timestamp, format: .dateTime.hour().minute())
@@ -92,25 +97,9 @@ struct MessageListView: View {
             }
             .font(AppFont.chatCaption)
             .foregroundStyle(Color.textSecondary)
-
-            if !message.content.isEmpty {
-                if message.isFromUser {
-                    Text(message.content)
-                        .messageTextStyle()
-                        .textSelection(.enabled)
-                } else {
-                    AssistantMessageView(content: message.content)
-                }
-            }
-
-            if let form = message.form, ChatFormCard.supports(form.kind), let model {
-                ChatFormCard(form: form, model: model)
-            }
         }
-        .padding(.horizontal, message.isFromUser ? 14 : 0)
-        .padding(.vertical, message.isFromUser ? 10 : 0)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(message.isFromUser ? Color.bubbleUser : Color.clear, in: .rect(cornerRadius: 12))
+        .accessibilityLabel(Text(message.speaker))
+        .frame(maxWidth: .infinity, alignment: message.isFromUser ? .trailing : .leading)
     }
 }
 

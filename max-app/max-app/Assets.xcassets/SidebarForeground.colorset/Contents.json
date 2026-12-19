@@ -6,9 +6,9 @@
         "color-space": "srgb",
         "components": {
           "alpha": "1.000",
-          "red": "0x62",
-          "green": "0x62",
-          "blue": "0x62"
+          "red": "0x3F",
+          "green": "0x3F",
+          "blue": "0x3F"
         }
       }
     },
@@ -24,9 +24,9 @@
         "color-space": "srgb",
         "components": {
           "alpha": "1.000",
-          "red": "0xD4",
-          "green": "0xD4",
-          "blue": "0xD4"
+          "red": "0xCD",
+          "green": "0xCD",
+          "blue": "0xCD"
         }
       }
     },
@@ -42,9 +42,9 @@
         "color-space": "srgb",
         "components": {
           "alpha": "1.000",
-          "red": "0x42",
-          "green": "0x42",
-          "blue": "0x42"
+          "red": "0x28",
+          "green": "0x28",
+          "blue": "0x28"
         }
       }
     },
@@ -64,9 +64,9 @@
         "color-space": "srgb",
         "components": {
           "alpha": "1.000",
-          "red": "0xE0",
-          "green": "0xE0",
-          "blue": "0xE0"
+          "red": "0xEB",
+          "green": "0xEB",
+          "blue": "0xEB"
         }
       }
     }

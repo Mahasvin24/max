@@ -61,7 +61,7 @@ struct WorkTaskEditor: View {
         self.task = task
         self.goals = goals
         self.onSave = onSave
-        _area = State(initialValue: task?.area ?? "")
+        _area = State(initialValue: task?.goalId == nil ? (task?.area ?? "") : "")
         _title = State(initialValue: task?.title ?? "")
         _notes = State(initialValue: task?.notes ?? "")
         _goalID = State(initialValue: task == nil ? defaultGoal : task?.goalId)
@@ -75,11 +75,12 @@ struct WorkTaskEditor: View {
                 .font(.title2.weight(.semibold))
                 .accessibilityAddTraits(.isHeader)
             Form {
-                TextField("Area", text: $area, prompt: Text("Math108a"))
-                    .focused($areaFocused)
+                if goalID == nil {
+                    TextField("Area name", text: $area, prompt: Text("Inbox")).focused($areaFocused)
+                }
                 TextField("Action", text: $title, prompt: Text("Complete homework 10"))
-                Picker("Goal", selection: $goalID) {
-                    Text("No goal").tag(nil as Int?)
+                Picker("Area", selection: $goalID) {
+                    Text("Other area").tag(nil as Int?)
                     ForEach(goals) { goal in Text(goal.title).tag(Optional(goal.id)) }
                 }
                 deadline("Soft deadline", value: $soft)
@@ -125,7 +126,6 @@ struct WorkTaskEditor: View {
     private var hasDeadline: Bool { hard.precision != .none || soft.precision != .none }
     private var canSave: Bool {
         !saving && !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && (task != nil || !area.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             && (count == 1 || hasDeadline)
     }
 
@@ -148,7 +148,7 @@ struct WorkTaskEditor: View {
         let inputs = (0..<count).map { offset in
             let hard = hard.values(afterWeeks: offset)
             let soft = soft.values(afterWeeks: offset)
-            return WorkTaskInput(area: name.isEmpty ? nil : name, title: title, notes: notes,
+            return WorkTaskInput(area: goalID != nil || name.isEmpty ? nil : name, title: title, notes: notes,
                                  goalId: goalID, dueDate: hard.day, dueAt: hard.instant,
                                  softDueDate: soft.day, softDueAt: soft.instant)
         }

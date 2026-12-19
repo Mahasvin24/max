@@ -6,6 +6,8 @@ nonisolated struct TrialItems<Item: Decodable>: Decodable {
 
 nonisolated struct TrialPlan: Decodable, Identifiable {
     struct Entry: Decodable {
+        let weight: Int?
+        let existingTaskId: Int?
         let id: Int?
         let title: String?
         let description: String?
@@ -14,6 +16,7 @@ nonisolated struct TrialPlan: Decodable, Identifiable {
         let dueDate: String?
         let dueAt: String?
         let area: String?
+        let effectiveArea: String?
         let softDueDate: String?
         let softDueAt: String?
         let goalId: Int?

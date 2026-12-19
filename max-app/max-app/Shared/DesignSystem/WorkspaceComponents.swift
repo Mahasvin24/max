@@ -32,7 +32,10 @@ struct WorkspaceSection<Content: View>: View {
         }
         .padding(AppSpacing.l)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.surfaceSecondary, in: .rect(cornerRadius: AppRadius.row))
+        .background(Color.surfaceElevated, in: .rect(cornerRadius: AppRadius.row))
+        .overlay {
+            RoundedRectangle(cornerRadius: AppRadius.row).strokeBorder(Color.borderSubtle)
+        }
     }
 }
 

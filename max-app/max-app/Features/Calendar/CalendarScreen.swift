@@ -6,6 +6,7 @@ struct CalendarScreen: View {
     }
 
     var page: Page
+    var advanced = false
     var onTalkToMax: (() -> Void)? = nil
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
@@ -13,13 +14,23 @@ struct CalendarScreen: View {
     @State private var events: [TrialEvent] = []
     @State private var health: TrialHealth?
     #if os(macOS)
-    @State private var week = Self.currentWeek
-    private static var currentWeek: Date {
-        Calendar.current.dateInterval(of: .weekOfYear, for: .now)?.start ?? Calendar.current.startOfDay(for: .now)
+    @AppStorage("calendar.mode") private var mode = 7
+    @AppStorage("calendar.customDays") private var customDays = 3
+    @State private var week = Calendar.current.startOfDay(for: .now)
+    @State private var selectedDay: Date?
+    private var startDate: Date {
+        if mode == 0 { return Calendar.current.dateInterval(of: .month, for: week)?.start ?? week }
+        if mode == 7 { return Calendar.current.dateInterval(of: .weekOfYear, for: week)?.start ?? week }
+        return week
     }
-    private var currentWeek: Date { Self.currentWeek }
+    private var dayCount: Int {
+        if mode == 0 { return Calendar.current.range(of: .day, in: .month, for: week)?.count ?? 30 }
+        return mode == -1 ? customDays : mode
+    }
     #else
     @State private var week = Calendar.current.startOfDay(for: .now)
+    private var startDate: Date { week }
+    private var dayCount: Int { 7 }
     #endif
     @State private var updatingAttendance: String?
     @State private var attendanceError: (eventID: String, message: String)?
@@ -43,6 +54,17 @@ struct CalendarScreen: View {
         pageContent
             .task(id: page) { await load() }
             .onChange(of: week) { _, _ in Task { await load() } }
+            #if os(macOS)
+            .onChange(of: mode) { _, _ in
+                if let selectedDay { selectWeek(selectedDay) }
+                selectedDay = nil
+            }
+            .onChange(of: dayCount) { _, _ in
+                events = []
+                loaded = false
+                Task { await load() }
+            }
+            #endif
             .refreshable { await load() }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { Task { await load() } }
@@ -60,7 +82,9 @@ struct CalendarScreen: View {
         #if os(macOS)
         WorkspaceCanvas {
             switch page {
-            case .calendar: desktopCalendar; desktopPlans
+            case .calendar:
+                desktopCalendar
+                if loaded { desktopPlans }
             case .connection: desktopIntegrations
             }
         }
@@ -261,7 +285,6 @@ struct CalendarScreen: View {
                 Text("Plans").font(AppFont.workspaceSection).accessibilityAddTraits(.isHeader)
                 if let onTalkToMax { Button("Talk to Max", action: onTalkToMax) }
             }
-            loadStatus("Loading plans")
             if loaded && plans.isEmpty {
                 WorkspaceSection(title: "No plans yet") {
                     Text("Ask Max in chat to draft a plan for a goal, deadline, or project.")
@@ -296,52 +319,60 @@ struct CalendarScreen: View {
 
     private var desktopIntegrations: some View {
         Group {
-            WorkspaceSection(title: "Max server") {
-                Grid(alignment: .leading, horizontalSpacing: AppSpacing.m, verticalSpacing: AppSpacing.s) {
-                    GridRow {
-                        Text("Server URL").accessibilityHidden(true)
-                        TextField("Server URL", text: $server, prompt: Text("https://max.example.com"))
-                            .labelsHidden()
-                            .textFieldStyle(.roundedBorder)
+            if advanced {
+                WorkspaceSection(title: "Max server") {
+                    Grid(alignment: .leading, horizontalSpacing: AppSpacing.m, verticalSpacing: AppSpacing.s) {
+                        GridRow {
+                            Text("Server URL").accessibilityHidden(true)
+                            TextField("Server URL", text: $server, prompt: Text("https://max.example.com"))
+                                .labelsHidden()
+                                .textFieldStyle(.roundedBorder)
+                        }
+                        GridRow {
+                            Text("Access token").accessibilityHidden(true)
+                            SecureField("Access token", text: $token, prompt: Text(" "))
+                                .labelsHidden()
+                                .textFieldStyle(.roundedBorder)
+                        }
                     }
-                    GridRow {
-                        Text("Access token").accessibilityHidden(true)
-                        SecureField("Access token", text: $token, prompt: Text(" "))
-                            .labelsHidden()
-                            .textFieldStyle(.roundedBorder)
-                    }
-                }
-                if let credentialsError { WorkspaceNotice(message: credentialsError) }
-                HStack {
-                    Button("Save connection", action: saveConnection)
-                        .buttonStyle(.borderedProminent)
-                    if saved {
-                        Label("Connection saved", systemImage: "checkmark")
-                            .foregroundStyle(Color.textSecondary)
+                    if let credentialsError { WorkspaceNotice(message: credentialsError) }
+                    HStack {
+                        Button("Save connection", action: saveConnection)
+                            .buttonStyle(.borderedProminent)
+                        if saved {
+                            Label("Connection saved", systemImage: "checkmark")
+                                .foregroundStyle(Color.textSecondary)
+                        }
                     }
                 }
             }
             loadStatus("Checking integration status", hasPreviousData: health != nil)
-            WorkspaceSection(title: "Google Calendar") {
-                LabeledContent("Status", value: health.map { $0.calendar.connected ? "Connected" : "Disconnected" } ?? "Status unavailable")
-                if let synced = health?.calendar.syncedAt {
-                    LabeledContent("Last synced", value: WorkDate.instant(synced))
+            if !advanced {
+                WorkspaceSection(title: "Services") {
+                    serviceRow("Google Calendar", icon: "calendar",
+                               status: health.map { $0.calendar.connected ? "Connected" : "Disconnected" },
+                               detail: health?.calendar.syncedAt.map { "Last synced \(WorkDate.instant($0))" }) {
+                        Button(connectingCalendar ? "Connecting…" : health?.calendar.connected == true ? "Reconnect" : "Connect",
+                               action: connectCalendar)
+                            .disabled(connectingCalendar)
+                            .accessibilityLabel(health?.calendar.connected == true ? "Reconnect Google Calendar" : "Connect Google Calendar")
+                    }
+                    if let calendarConnectionError { WorkspaceNotice(message: calendarConnectionError) }
+                    Divider()
+                    serviceRow("Telegram", icon: "paperplane",
+                               status: health.map(telegramStatus),
+                               detail: health?.telegram?.updatedAt.map { "Last heartbeat \(WorkDate.instant($0))" }) {
+                        Button("Refresh status") { Task { await load() } }
+                            .disabled(loading)
+                    }
                 }
-                if let calendarConnectionError { WorkspaceNotice(message: calendarConnectionError) }
-                Button(health?.calendar.connected == true ? "Reconnect Google Calendar" : "Connect Google Calendar",
-                       action: connectCalendar)
-                    .disabled(connectingCalendar)
-            }
-            WorkspaceSection(title: "Telegram") {
-                LabeledContent("Status", value: health.map(telegramStatus) ?? "Status unavailable")
-                if let updated = health?.telegram?.updatedAt {
-                    LabeledContent("Last heartbeat", value: WorkDate.instant(updated))
+                WorkspaceSection(title: "Notifications") {
+                    serviceRow("Mac notifications", icon: "bell", status: "Reminders and updates from Max") {
+                        Button("Enable notifications") { Task { await MaxNotifications.requestPermission() } }
+                    }
                 }
-                Button("Refresh status") { Task { await load() } }
-                    .disabled(loading)
             }
-            Button("Enable Max notifications") { Task { await MaxNotifications.requestPermission() } }
-            if let health {
+            if advanced, let health {
                 DisclosureGroup("Diagnostics") {
                     VStack(spacing: AppSpacing.s) {
                         LabeledContent("Uncertain sends", value: health.uncertainSends.formatted())
@@ -351,10 +382,34 @@ struct CalendarScreen: View {
                     .padding(.vertical, AppSpacing.s)
                     .monospacedDigit()
                 }
-                .padding(.horizontal, AppSpacing.l)
+                .padding(AppSpacing.l)
+                .background(Color.surfaceElevated, in: .rect(cornerRadius: AppRadius.row))
+                .overlay(RoundedRectangle(cornerRadius: AppRadius.row).strokeBorder(Color.borderSubtle))
             }
         }
         .font(AppFont.sidebar)
+    }
+
+    private func serviceRow<Action: View>(_ title: String, icon: String, status: String?,
+                                          detail: String? = nil, @ViewBuilder action: () -> Action) -> some View {
+        HStack(spacing: AppSpacing.m) {
+            Image(systemName: icon)
+                .font(AppFont.toolbarIcon)
+                .frame(width: AppSpacing.sidebarRowHeight, height: AppSpacing.sidebarRowHeight)
+                .background(Color.surfaceHover, in: .rect(cornerRadius: AppRadius.control))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                Text(title).font(AppFont.sidebar.weight(.medium))
+                Text([status ?? (loading ? "Checking…" : "Status unavailable"), detail]
+                    .compactMap { $0 }.joined(separator: " · "))
+                    .font(AppFont.caption)
+                    .foregroundStyle(Color.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: AppSpacing.s)
+            action().fixedSize()
+        }
+        .padding(.vertical, AppSpacing.xs)
     }
 
     private func telegramStatus(_ health: TrialHealth) -> String {
@@ -363,52 +418,133 @@ struct CalendarScreen: View {
 
     private var desktopCalendar: some View {
         Group {
-            WorkspaceTitle(title: "Calendar", detail: "Google Calendar events and work blocks from Max.")
-            HStack(spacing: AppSpacing.m) {
-                Text(weekTitle)
-                    .font(AppFont.workspaceSection)
-                    .accessibilityAddTraits(.isHeader)
+            HStack {
+                WorkspaceTitle(title: "Calendar")
+                Picker("View", selection: $mode) {
+                    Text("Day").tag(1)
+                    Text("Week").tag(7)
+                    Text("Month").tag(0)
+                    Text(customDays == 1 ? "1 day" : "\(customDays) days").tag(-1)
+                }.labelsHidden().pickerStyle(.segmented).fixedSize()
+                Menu("Custom range", systemImage: "ellipsis") {
+                    ForEach(1...6, id: \.self) { n in
+                        Button(n == 1 ? "1 day" : "\(n) days") { customDays = n; mode = n == 1 ? 1 : -1 }
+                    }
+                }.labelStyle(.iconOnly).fixedSize()
+            }
+            HStack {
+                Text(rangeTitle).font(AppFont.workspaceSection)
                 Spacer()
-                Button("This week") { selectWeek(currentWeek) }
-                    .disabled(week == currentWeek)
-                Button("Trends", systemImage: "chart.bar") { showsCalendarTrends = true }
-                Button("Previous week", systemImage: "chevron.left") { moveWeek(-7) }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.icon)
-                    .help("Previous week")
-                Button("Next week", systemImage: "chevron.right") { moveWeek(7) }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.icon)
-                    .help("Next week")
+                Button("Previous", systemImage: "chevron.left") { move(-1) }.labelStyle(.iconOnly)
+                Button("Today") { selectedDay = nil; selectWeek(Calendar.current.startOfDay(for: .now)) }
+                Button("Next", systemImage: "chevron.right") { move(1) }.labelStyle(.iconOnly)
             }
-            loadStatus("Loading this week")
-            if loaded && events.isEmpty {
-                WorkspaceSection(title: "Nothing scheduled this week") {
-                    Text("Google Calendar events and confirmed work blocks will appear here.")
-                        .foregroundStyle(Color.textSecondary)
-                }
-            }
-            ForEach(agendaDays, id: \.date) { day in
-                WorkspaceSection(title: day.date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())) {
-                    ForEach(day.events, id: \.listID) { event in
-                        if event.listID != day.events.first?.listID { Divider() }
-                        agendaRow(event)
+            loadStatus("Loading calendar", hasPreviousData: loaded)
+            if loaded {
+                if mode == 0 { monthGrid } else { scheduleGrid }
+                if events.isEmpty { Text("Nothing scheduled in this range.").foregroundStyle(.secondary) }
+                if let selectedDay, let day = agendaDays.first(where: { $0.date == selectedDay }) {
+                    WorkspaceSection(title: day.date.formatted(.dateTime.weekday(.wide).month().day())) {
+                        if day.events.isEmpty { Text("No events") }
+                        ForEach(day.events, id: \.listID) { event in agendaRow(event) }
                     }
                 }
+                ForEach(undatedEvents, id: \.listID) { event in agendaRow(event) }
             }
-            if !undatedEvents.isEmpty {
-                WorkspaceSection(title: "Date unavailable") {
-                    ForEach(undatedEvents, id: \.listID) { event in agendaRow(event) }
+        }
+    }
+
+    private var rangeTitle: String {
+        if mode == 0 { return startDate.formatted(.dateTime.month(.wide).year()) }
+        if dayCount == 1 { return startDate.formatted(.dateTime.weekday().month().day().year()) }
+        let last = Calendar.current.date(byAdding: .day, value: dayCount - 1, to: startDate) ?? startDate
+        return (startDate..<last).formatted(.interval.month(.abbreviated).day().year())
+    }
+
+    private func move(_ direction: Int) {
+        selectedDay = nil
+        if mode == 0 {
+            if let date = Calendar.current.date(byAdding: .month, value: direction, to: startDate) {
+                selectWeek(date)
+            }
+        } else { moveWeek(direction * dayCount) }
+    }
+
+    private var monthGrid: some View {
+        let cal = Calendar.current
+        let offset = (cal.component(.weekday, from: startDate) - cal.firstWeekday + 7) % 7
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 4) {
+            ForEach(0..<7, id: \.self) { i in
+                Text(cal.shortWeekdaySymbols[(cal.firstWeekday - 1 + i) % 7]).font(AppFont.caption)
+            }
+            ForEach(0..<offset, id: \.self) { _ in Color.clear.frame(height: 1) }
+            ForEach(agendaDays, id: \.date) { day in
+                Button { selectedDay = day.date } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(day.date, format: .dateTime.day()).bold()
+                            .foregroundStyle(cal.isDateInToday(day.date) ? Color.surface : Color.textPrimary)
+                            .frame(width: 24, height: 24)
+                            .background(cal.isDateInToday(day.date) ? Color.textPrimary : .clear, in: .circle)
+                        if let event = day.events.first { Text(event.title).lineLimit(1).font(AppFont.caption) }
+                        if day.events.count > 1 { Text("+\(day.events.count - 1)").font(.caption) }
+                    }.padding(7).frame(maxWidth: .infinity, minHeight: 76, alignment: .topLeading)
+                        .background(selectedDay == day.date ? Color.surfaceSelected : Color.surfaceSecondary,
+                                    in: .rect(cornerRadius: 8))
+                }.buttonStyle(.plain)
+            }
+        }
+    }
+
+    private var scheduleGrid: some View {
+        let days = agendaDays
+        let cal = Calendar.current
+        return Grid(horizontalSpacing: 4, verticalSpacing: 6) {
+            GridRow {
+                Color.clear.frame(width: 44, height: 1)
+                ForEach(days, id: \.date) { day in
+                    Button { selectedDay = day.date } label: {
+                        Text(day.date, format: .dateTime.weekday(.abbreviated).day())
+                            .font(AppFont.caption.weight(.semibold)).frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .background(cal.isDateInToday(day.date) || selectedDay == day.date ? Color.surfaceSelected : Color.clear,
+                                        in: .rect(cornerRadius: 8))
+                    }.buttonStyle(.plain)
+                }
+            }
+            ForEach(-1..<24, id: \.self) { hour in
+                let cells = days.map { day in day.events.filter { event in
+                    guard let start = eventBounds(event)?.start else { return false }
+                    if event.allDay == true || start < day.date { return hour == -1 }
+                    return cal.component(.hour, from: start) == hour
+                } }
+                if (8...18).contains(hour) || cells.contains(where: { !$0.isEmpty }) {
+                    GridRow(alignment: .top) {
+                        Text(hour < 0 ? "All day" : String(format: "%02d:00", hour))
+                            .font(AppFont.caption).foregroundStyle(.secondary).monospacedDigit()
+                        ForEach(days.indices, id: \.self) { i in
+                            VStack(alignment: .leading, spacing: 3) {
+                                if cal.isDateInToday(days[i].date) {
+                                    TimelineView(.periodic(from: .now, by: 60)) { clock in
+                                        if cal.component(.hour, from: clock.date) == hour {
+                                            Rectangle().fill(Color.orange).frame(height: 2)
+                                                .accessibilityLabel("Current hour")
+                                        } else { Divider() }
+                                    }
+                                } else { Divider() }
+                                ForEach(cells[i], id: \.listID) { event in
+                                    eventChip(event)
+                                }
+                            }.frame(maxWidth: .infinity, minHeight: 40, alignment: .topLeading)
+                        }
+                    }
                 }
             }
         }
     }
 
-    private var weekTitle: String {
-        guard let last = Calendar.current.date(byAdding: .day, value: 6, to: week), last > week else {
-            return week.formatted(.dateTime.month(.abbreviated).day().year())
-        }
-        return (week..<last).formatted(.interval.month(.abbreviated).day().year())
+    private func eventChip(_ event: TrialEvent) -> some View {
+        let label = event.allDay == true ? "All day" : MaxDate.clock(event.startsAt, timezone: TimeZone.current.identifier)
+        return CalendarChip(event: event, time: label) { agendaRow(event) }
     }
 
     private var agendaDays: [(date: Date, events: [TrialEvent])] {
@@ -420,11 +556,11 @@ struct CalendarScreen: View {
             if ($0.event.allDay == true) != ($1.event.allDay == true) { return $0.event.allDay == true }
             return ($0.start, $0.event.listID) < ($1.start, $1.event.listID)
         }
-        return (0..<7).compactMap { offset in
-            guard let day = calendar.date(byAdding: .day, value: offset, to: week),
+        return (0..<dayCount).compactMap { offset in
+            guard let day = calendar.date(byAdding: .day, value: offset, to: startDate),
                   let next = calendar.date(byAdding: .day, value: 1, to: day) else { return nil }
             let items = ordered.filter { $0.start < next && $0.end > day }.map(\.event)
-            return items.isEmpty ? nil : (day, items)
+            return (day, items)
         }
     }
 
@@ -641,10 +777,11 @@ struct CalendarScreen: View {
     private func planEntry(_ entry: TrialPlan.Entry, label: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             if let title = entry.title {
-                Text(entry.area.map { "\($0) - \(title)" } ?? title)
+                Text((entry.effectiveArea ?? entry.area).map { "\($0) - \(title)" } ?? title)
             } else {
                 Text(entry.id.map { "\(label) \($0)" } ?? label)
             }
+            if let weight = entry.weight { Text("Weight · \(weight)%") }
             if let text = entry.description ?? entry.notes, !text.isEmpty { Text(text) }
             if let day = entry.targetDate { Text("Target · \(WorkDate.day(day))") }
             if let day = entry.dueDate { Text("Due · \(WorkDate.day(day))") }
@@ -725,12 +862,13 @@ struct CalendarScreen: View {
         do {
             switch page {
             case .calendar:
-                let start = week
-                let end = Calendar.current.date(byAdding: .day, value: 7, to: start) ?? start
+                let start = startDate
+                let count = dayCount
+                let end = Calendar.current.date(byAdding: .day, value: count, to: start) ?? start
                 async let remoteEvents = APIClient.Trial.events(start: start, end: end)
                 async let remotePlans = APIClient.Trial.plans()
                 let (result, proposals) = try await (remoteEvents, remotePlans)
-                guard requestID == id, start == week, !Task.isCancelled else { return }
+                guard requestID == id, start == startDate, count == dayCount, !Task.isCancelled else { return }
                 events = result
                 plans = proposals
             case .connection:
@@ -742,7 +880,7 @@ struct CalendarScreen: View {
         } catch {
             guard requestID == id, !Task.isCancelled else { return }
             switch page {
-            case .calendar: self.error = "Couldn’t load this week. Check the Max server and retry."
+            case .calendar: self.error = "Couldn’t load this date range. Check the Max server and retry."
             case .connection: self.error = "Couldn’t refresh integration status. Check the server URL and access token, then retry."
             }
         }
@@ -793,3 +931,25 @@ private struct CalendarTrendsView: View {
         Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))
     }
 }
+
+#if os(macOS)
+private struct CalendarChip<Detail: View>: View {
+    let event: TrialEvent
+    let time: String
+    @ViewBuilder var detail: Detail
+    @State private var open = false
+
+    var body: some View {
+        Button { open.toggle() } label: {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(event.title).font(.caption.weight(.semibold)).lineLimit(2)
+                Text(time).font(.caption2).lineLimit(2)
+            }
+            .padding(5).frame(maxWidth: .infinity, alignment: .leading)
+            .background((event.kind == "block" ? Color.purple : Color.textPrimary).opacity(0.14),
+                        in: .rect(cornerRadius: 6))
+        }.buttonStyle(.plain).help(event.title + " · " + time)
+            .popover(isPresented: $open) { detail.padding(16).frame(width: 330) }
+    }
+}
+#endif

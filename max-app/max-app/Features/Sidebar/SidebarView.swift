@@ -26,9 +26,10 @@ struct SidebarView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: AppSpacing.sidebarRowGap) {
                         workspaceRow(.chat, icon: "bubble.left")
-                        workspaceRow(.tasks, icon: "checkmark.square")
                         workspaceRow(.goals, icon: "target")
+                        workspaceRow(.tasks, icon: "checkmark.circle")
                         workspaceRow(.calendar, icon: "calendar")
+                        workspaceRow(.trends, icon: "chart.bar")
                     }
                     .padding(.horizontal, AppSpacing.s)
                     .padding(.bottom, AppSpacing.l)
@@ -61,7 +62,7 @@ struct SidebarView: View {
         .background(Color.surfaceSecondary)
     }
 
-    private var destinations: [WorkspaceDestination] { [.chat, .tasks, .goals, .calendar] }
+    private var destinations: [WorkspaceDestination] { [.chat, .goals, .tasks, .calendar, .trends] }
 
     private func workspaceRow(_ value: WorkspaceDestination, icon: String) -> some View {
         Button { onWorkspace(value) } label: { Label(value.rawValue, systemImage: icon) }
