@@ -31,10 +31,20 @@ class GoalPatch(WorkInput):
 class DeadlineInput(WorkInput):
     due_date: date | None = None
     due_at: datetime | None = None
-    soft_due_date: date | None = None
-    soft_due_at: datetime | None = None
 
-    @field_validator('due_at', 'soft_due_at')
+    @model_validator(mode='before')
+    @classmethod
+    def accept_legacy_deadline(cls, values):
+        if not isinstance(values, dict) or not ({'soft_due_date', 'soft_due_at'} & values.keys()):
+            return values
+        values = values.copy()
+        day = values.pop('soft_due_date', None)
+        instant = values.pop('soft_due_at', None)
+        if not (values.get('due_date') or values.get('due_at')) and (day or instant):
+            values.update(due_date=day, due_at=instant)
+        return values
+
+    @field_validator('due_at')
     @classmethod
     def aware_deadline(cls, value, info):
         if value is not None:
@@ -47,8 +57,6 @@ class DeadlineInput(WorkInput):
     def one_deadline(self):
         if self.due_date is not None and self.due_at is not None:
             raise ValueError('Use either due_date or due_at, not both')
-        if self.soft_due_date is not None and self.soft_due_at is not None:
-            raise ValueError('Use either soft_due_date or soft_due_at, not both')
         return self
 
 
@@ -65,7 +73,11 @@ def area_key(area):
     return ' '.join(area.split()).casefold() if area else None
 
 
+Recurrence = Literal['daily', 'weekly', 'monthly']
+
+
 class TaskInput(DeadlineInput):
+    recurrence: Recurrence | None = None
     area: str | None = Field(default=None, min_length=1, max_length=200)
 
     @field_validator('area', mode='before')

@@ -62,14 +62,14 @@ DEFINITIONS = {
     'list_goals': (GoalList,'Retrieve durable user goals across all conversations. Default active; status=all includes completed/archived. Search title/description with query. Read before edits or potentially duplicate creation. Do not supply goal_id or area.'),
     'list_tasks': (WorkQuery,'Retrieve durable tasks across conversations. Default open; status=all includes done/cancelled. Filter by exact area or goal_id; goal_id="none" selects standalone tasks. Search area, action, or notes with query. Follow limit/offset pagination.'),
     'get_task': (TaskID,'Check whether a task by ID is open, completed, or cancelled. Includes area, deadlines and recorded completion. Use list_tasks if the ID is unknown.'),
-    'get_task_trends': (TaskTrends,'Read task creation and completion activity, hard and soft deadlines met or missed by due week (hard_due/soft_due), and currently overdue open tasks by area. Can filter by area or goal.'),
-    'get_task_workload': (Workload,'Read upcoming dated open tasks and daily counts, including soft targets. Each task appears once at its next deadline. Does not estimate duration.'),
-    'find_task_time': (TaskTime,'Suggest time slots for an open task using accepted blocks and synced calendar, before the hard deadline when present. Pass a duration estimate and optionally local date and hour bounds. Slots are provisional if calendar_coverage is not synced. Does not reserve time.'),
+    'get_task_trends': (TaskTrends,'Read task creation and completion activity, deadlines met or missed by due week (hard_due), and currently overdue open tasks by area. Can filter by area or goal.'),
+    'get_task_workload': (Workload,'Read upcoming dated open tasks and daily counts, using each task’s deadline. Does not estimate duration.'),
+    'find_task_time': (TaskTime,'Suggest time slots for an open task using accepted blocks and synced calendar, before the deadline when present. Pass a duration estimate and optionally local date and hour bounds. Slots are provisional if calendar_coverage is not synced. Does not reserve time.'),
     'get_work_history': (HistoryQuery,'Read source-backed changes and reported completion dates for a goal or task. History is not proof of current completion after a later reopening.'),
     'create_goal': (GoalCreate,'Save an explicitly requested or user-agreed goal. Assistant suggestions are not agreement. Query existing goals first. Preserve date-only target_date; leave an unspecified target unset.'),
-    'create_tasks': (TaskBatch,'Save 1–20 explicitly requested or user-agreed tasks atomically. Share the area and action (title) separately. Each task belongs to one area. For a goal area supply goal_id instead of area. Otherwise use area or Inbox. Hard deadline: due_date or due_at. Soft target: soft_due_date or soft_due_at. Use date-only or a timezone-aware instant for each. For a bounded recurring request, save separately dated occurrences.'),
+    'create_tasks': (TaskBatch,'Save 1–20 explicitly requested or user-agreed tasks atomically. Share the area and action (title) separately. Each task belongs to one area. For a goal area supply goal_id instead of area. Otherwise use area or Inbox. Optional deadline: due_date or timezone-aware due_at. Optional recurrence: daily, weekly, or monthly. Completing a recurring task creates its next occurrence.'),
     'update_goal': (EditGoal,'Edit a known goal only as requested/agreed by the user. Read its ID first. Supply only changed fields; null target_date clears it. Never silently change a goal because progress slipped.'),
-    'update_task': (EditTask,'Edit a known task as requested/agreed. Read its ID first. Supply only changed fields. A goal is an area. Set goal_id for goal areas or set area for ordinary areas. To switch deadline precision explicitly clear the other field of that deadline.'),
+    'update_task': (EditTask,'Edit a known task as requested/agreed. Read its ID first. Supply only changed fields. A goal is an area. Set goal_id for goal areas or set area for ordinary areas. To switch deadline precision explicitly clear the other field. Set recurrence to null to turn it off.'),
     'goal_action': (ActGoal,'Record an explicitly reported goal completion, reopening, or archive. Closing a goal never changes its tasks. Preserve reported_date or timezone-aware reported_at if supplied; never infer completion.'),
     'task_action': (ActTask,'Record explicitly reported completion, reopening, or cancellation of a known task. User reports are trusted. Preserve a reported date/time separately from recording time; use reported_date for yesterday without an exact time. Never infer completion from silence or a passed deadline.'),
 }
@@ -89,7 +89,7 @@ def execute(name, arguments, *, source_message_id=None, background=False, wake_i
         values=model.model_dump(mode='json',exclude_unset=True)
         source = dict(origin='agent' if background else 'chat', source_message_id=source_message_id)
         if background and name in ('update_task', 'update_goal'):
-            allowed = {'task_id', 'soft_due_date', 'soft_due_at', 'notes'} if name == 'update_task' else {'goal_id', 'description'}
+            allowed = {'task_id', 'notes'} if name == 'update_task' else {'goal_id', 'description'}
             if not set(values) <= allowed:
                 raise ValueError('This background edit needs user agreement')
             kind = 'task' if name == 'update_task' else 'goal'

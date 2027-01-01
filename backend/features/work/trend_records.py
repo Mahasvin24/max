@@ -51,7 +51,7 @@ def task_records(conn, start, end, start_at, end_at, goal_id):
         ORDER BY h.id
     """, (start, end, start_at, end_at))]
     current = [dict(row) for row in conn.execute("""
-        SELECT t.id,t.title,t.status,t.goal_id,t.area_id,t.area,t.due_date,t.due_at,t.soft_due_date,t.soft_due_at,
+        SELECT t.id,t.title,t.status,t.goal_id,t.area_id,t.area,t.due_date,t.due_at,t.soft_due_date,t.soft_due_at,t.available_on,
                m.task_id IS NOT NULL AS milestone
         FROM work_tasks t LEFT JOIN goal_milestones m ON t.id=m.task_id
         WHERE (? IS NULL OR t.goal_id=?) ORDER BY t.id DESC

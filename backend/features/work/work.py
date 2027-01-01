@@ -1,10 +1,12 @@
 """Durable goals/tasks and atomic, append-only work history."""
+from calendar import monthrange
 import hashlib
 import json
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
+from database import settings
 from database.helpers import _connection
-from features.work.work_models import GoalCreate, GoalPatch, TaskCreate, TaskPatch, GoalAction, TaskAction, WorkQuery, HistoryQuery, area_key, deadline_cutoff
+from features.work.work_models import DeadlineInput, GoalCreate, GoalPatch, TaskCreate, TaskPatch, GoalAction, TaskAction, WorkQuery, HistoryQuery, area_key
 
 
 class WorkNotFound(ValueError):
@@ -57,6 +59,13 @@ def initialize():
         for column in ('area', 'soft_due_date', 'soft_due_at'):
             if column not in columns:
                 c.execute(f'ALTER TABLE work_tasks ADD COLUMN {column} TEXT')
+        if 'recurrence' not in columns:
+            c.execute("ALTER TABLE work_tasks ADD COLUMN recurrence TEXT CHECK(recurrence IN ('daily','weekly','monthly'))")
+            c.execute('ALTER TABLE work_tasks ADD COLUMN recurrence_previous_id INTEGER REFERENCES work_tasks(id)')
+            c.execute('ALTER TABLE work_tasks ADD COLUMN recurrence_day INTEGER')
+            c.execute('ALTER TABLE work_tasks ADD COLUMN available_on TEXT')
+            c.execute('CREATE UNIQUE INDEX work_tasks_recurrence_previous ON work_tasks(recurrence_previous_id)')
+            _migrate_deadlines(c)
         if 'milestone_weight' not in columns:
             c.execute('ALTER TABLE work_tasks ADD COLUMN milestone_weight INTEGER CHECK(milestone_weight BETWEEN 1 AND 100)')
             c.execute('ALTER TABLE work_tasks ADD COLUMN milestone_order INTEGER')
@@ -91,8 +100,12 @@ def _get(c, kind, identifier):
         raise WorkNotFound(f'{kind.title()} not found')
     result = dict(row)
     if kind == 'goal':
-        for status, key in [('open','open_task_count'), ('done','completed_task_count')]:
-            result[key] = c.execute('SELECT COUNT(*) FROM work_tasks WHERE goal_id=? AND status=?', (identifier,status)).fetchone()[0]
+        today = _today(c)
+        result['open_task_count'] = c.execute(
+            """SELECT COUNT(*) FROM work_tasks WHERE goal_id=? AND status='open'
+               AND (available_on IS NULL OR available_on<=?)""", (identifier, today)).fetchone()[0]
+        result['completed_task_count'] = c.execute(
+            "SELECT COUNT(*) FROM work_tasks WHERE goal_id=? AND status='done'", (identifier,)).fetchone()[0]
     else:
         result['is_milestone'] = bool(result['is_milestone'])
     return result
@@ -130,15 +143,61 @@ def _association(c, values):
     values.update(area_id=area['id'], area=area['name'], goal_id=area['goal_id'])
 
 
-def _validate_task(c, values):
-    _association(c, values)
-    if not (values['soft_due_date'] or values['soft_due_at']) or not (values['due_date'] or values['due_at']):
+def _migrate_deadlines(c):
+    at = now()
+    rows = c.execute("""SELECT id,due_date,due_at,soft_due_date,soft_due_at FROM work_tasks
+                        WHERE soft_due_date IS NOT NULL OR soft_due_at IS NOT NULL""").fetchall()
+    for row in rows:
+        day, instant = row['due_date'], row['due_at']
+        if day is None and instant is None:
+            day, instant = row['soft_due_date'], row['soft_due_at']
+        patch = {'due_date': day, 'due_at': instant, 'soft_due_date': None, 'soft_due_at': None}
+        c.execute('UPDATE work_tasks SET due_date=?,due_at=?,soft_due_date=NULL,soft_due_at=NULL WHERE id=?',
+                  (day, instant, row['id']))
+        changes = {key: {'before': row[key], 'after': value} for key, value in patch.items() if row[key] != value}
+        _history(c, 'task', row['id'], 'updated', changes, at, 'app', None)
+
+
+def _zone(c):
+    return ZoneInfo(c.execute('SELECT timezone FROM app_settings WHERE id=1').fetchone()['timezone'])
+
+
+def _today(c):
+    return settings.now_utc().astimezone(_zone(c)).date().isoformat()
+
+
+def _next_occurrence(c, task, report, at, origin, source_message_id):
+    recurrence = task['recurrence']
+    if not recurrence or c.execute('SELECT 1 FROM work_tasks WHERE recurrence_previous_id=?', (task['id'],)).fetchone():
         return
-    zone = ZoneInfo(c.execute('SELECT timezone FROM app_settings').fetchone()['timezone'])
-    soft = deadline_cutoff(values['soft_due_date'], values['soft_due_at'], zone)
-    hard = deadline_cutoff(values['due_date'], values['due_at'], zone)
-    if soft > hard:
-        raise ValueError('The soft deadline must be on or before the hard deadline')
+    zone = _zone(c)
+    instant = datetime.fromisoformat(task['due_at']).astimezone(zone) if task['due_at'] else None
+    if instant:
+        base = instant.date()
+    else:
+        day = task['due_date'] or task['available_on'] or report['reported_date']
+        base = date.fromisoformat(day) if day else datetime.fromisoformat(report['reported_at'] or at).astimezone(zone).date()
+    anchor = None
+    try:
+        if recurrence == 'monthly':
+            anchor = task['recurrence_day'] or base.day
+            year, month = (base.year + 1, 1) if base.month == 12 else (base.year, base.month + 1)
+            next_day = date(year, month, min(anchor, monthrange(year, month)[1]))
+        else:
+            next_day = base + timedelta(days=1 if recurrence == 'daily' else 7)
+        next_instant = datetime.combine(next_day, instant.timetz()).astimezone(timezone.utc) if instant else None
+    except (OverflowError, ValueError):
+        # The final representable occurrence can still be completed.
+        return
+    values = {key: task[key] for key in ('title', 'notes', 'area', 'goal_id', 'recurrence')}
+    values.update(
+        due_date=next_day.isoformat() if task['due_date'] else None,
+        due_at=DeadlineInput(due_at=next_instant).model_dump(mode='json')['due_at'],
+        available_on=next_day.isoformat() if not (task['due_date'] or instant) else None,
+        recurrence_previous_id=task['id'],
+        recurrence_day=anchor,
+    )
+    _create(c, 'task', values, origin, source_message_id)
 
 
 def task(identifier):
@@ -148,7 +207,7 @@ def task(identifier):
 
 def _create(c, kind, values, origin, source_message_id):
     if kind == 'task':
-        _validate_task(c, values)
+        _association(c, values)
     at = now()
     fields = list(values)
     marks = ','.join('?' for _ in fields)
@@ -169,6 +228,25 @@ def create(kind, values, *, origin='app', source_message_id=None):
         return _create(c,kind,values,origin,source_message_id)
 
 
+def _batch_fingerprint(values):
+    return hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()
+
+
+def _legacy_batch_matches(receipt, items, values):
+    legacy = []
+    for item, value in zip(items, values):
+        if value['recurrence'] is not None:
+            return False
+        try:
+            hard = DeadlineInput(due_date=item.get('due_date'), due_at=item.get('due_at')).model_dump(mode='json')
+            soft = DeadlineInput(due_date=item.get('soft_due_date'), due_at=item.get('soft_due_at')).model_dump(mode='json')
+        except ValueError:
+            return False
+        legacy.append({key: field for key, field in value.items() if key != 'recurrence'} |
+                      hard | {'soft_due_date': soft['due_date'], 'soft_due_at': soft['due_at']})
+    return receipt == _batch_fingerprint(legacy)
+
+
 def create_tasks(items, *, origin='app', source_message_id=None, request_id=None):
     if not isinstance(items,list) or not 1 <= len(items) <= 20:
         raise ValueError('Supply between 1 and 20 tasks')
@@ -176,10 +254,10 @@ def create_tasks(items, *, origin='app', source_message_id=None, request_id=None
     with _connection() as c:
         c.execute('BEGIN IMMEDIATE')
         if request_id is not None:
-            fingerprint = hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()
+            fingerprint = _batch_fingerprint(values)
             receipt = c.execute('SELECT * FROM work_task_submissions WHERE request_id=?', (request_id,)).fetchone()
             if receipt:
-                if receipt['input_hash'] != fingerprint:
+                if receipt['input_hash'] != fingerprint and not _legacy_batch_matches(receipt['input_hash'], items, values):
                     raise WorkConflict('This form already saved tasks with different details. Close it and review the saved tasks.')
                 return [_get(c, 'task', identifier) for identifier in json.loads(receipt['task_ids'])]
         tasks = [_create(c,'task',item,origin,source_message_id) for item in values]
@@ -227,8 +305,14 @@ def update_in_transaction(c, kind, identifier, patch, origin, source_message_id)
             merged['area'] = None
         if old['is_milestone'] and merged['goal_id'] != old['goal_id']:
             raise ValueError('Milestones must stay in their goal area')
-        _validate_task(c, merged)
+        _association(c, merged)
         patch = patch | {k: merged[k] for k in ('area_id', 'area', 'goal_id')}
+        old_deadline = DeadlineInput(due_date=old['due_date'], due_at=old['due_at'])
+        new_deadline = DeadlineInput(due_date=merged['due_date'], due_at=merged['due_at'])
+        if merged['recurrence'] != old['recurrence'] or new_deadline != old_deadline:
+            patch['recurrence_day'] = None
+            if not merged['recurrence'] or merged['due_date'] or merged['due_at']:
+                patch['available_on'] = None
     changes = {key:{'before':old[key],'after':value} for key,value in patch.items() if old[key] != value}
     if changes:
         at = now()
@@ -262,6 +346,8 @@ def act(kind, identifier, values, *, origin='app', source_message_id=None):
         c.execute(f"UPDATE {_table(kind)} SET {','.join(key+'=?' for key in patch)},updated_at=? WHERE id=?",
                   (*patch.values(),at,identifier))
         _history(c,kind,identifier,action,{key:{'before':old[key],'after':value} for key,value in patch.items() if old[key]!=value},at,origin,source_message_id,data)
+        if kind == 'task' and action == 'complete':
+            _next_occurrence(c, old, data, at, origin, source_message_id)
         return _get(c,kind,identifier)
 
 
@@ -290,8 +376,11 @@ def list_records(kind, values=None):
     if query.area is not None:
         where.append('area_key(area)=?')
         args.append(area_key(query.area))
-    sql_where = ' WHERE '+' AND '.join(where) if where else ''
     with _connection() as c:
+        if kind == 'task' and status == 'open':
+            where.append('(available_on IS NULL OR available_on<=?)')
+            args.append(_today(c))
+        sql_where = ' WHERE '+' AND '.join(where) if where else ''
         c.create_function('area_key', 1, area_key, deterministic=True)
         if kind=='task' and isinstance(query.goal_id,int):
             _get(c,'goal',query.goal_id)
