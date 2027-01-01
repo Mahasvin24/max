@@ -189,8 +189,8 @@ struct TrendsScreen: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(area.area ?? "No area").font(.headline)
                     Text("\(area.created) added · \(area.completions) completed · \(area.open) open")
-                    if area.hardOverdue > 0 || area.softOverdue > 0 {
-                        Text("\(area.hardOverdue) past hard deadline · \(area.softOverdue) past soft deadline")
+                    if area.hardOverdue > 0 {
+                        Text("\(area.hardOverdue) overdue")
                     }
                     if let last = area.lastCompletion {
                         Text("Last completion \(WorkDate.day(last))")
@@ -202,7 +202,7 @@ struct TrendsScreen: View {
             }
         }
         trendSection("Task deadline trends") {
-            let rows = insights.weeks.filter { $0.hardDue.total + $0.softDue.total > 0 }
+            let rows = insights.weeks.filter { $0.hardDue.total > 0 }
             if rows.isEmpty {
                 Text("No recorded deadlines came due in this period.").foregroundStyle(.secondary)
             } else {
@@ -210,17 +210,10 @@ struct TrendsScreen: View {
                     .font(.caption).foregroundStyle(.secondary)
                 Chart(insights.weeks) { week in
                     BarMark(x: .value("Week", week.week), y: .value("Missed deadlines", week.hardDue.missed))
-                        .foregroundStyle(by: .value("Deadline", "Hard"))
-                        .position(by: .value("Deadline", "Hard"))
-                        .accessibilityLabel("Hard deadline, week of \(WorkDate.day(week.week))")
+                        .foregroundStyle(Color.orange)
+                        .accessibilityLabel("Deadline, week of \(WorkDate.day(week.week))")
                         .accessibilityValue("\(week.hardDue.missed) missed, \(week.hardDue.total) due")
-                    BarMark(x: .value("Week", week.week), y: .value("Missed deadlines", week.softDue.missed))
-                        .foregroundStyle(by: .value("Deadline", "Soft"))
-                        .position(by: .value("Deadline", "Soft"))
-                        .accessibilityLabel("Soft deadline, week of \(WorkDate.day(week.week))")
-                        .accessibilityValue("\(week.softDue.missed) missed, \(week.softDue.total) due")
                 }
-                .chartForegroundStyleScale(["Hard": Color.orange, "Soft": Color.teal])
                 .chartYAxis { AxisMarks(values: .automatic(desiredCount: 4)) }
                 .chartXAxis {
                     AxisMarks(values: .automatic(desiredCount: 4)) { value in
@@ -235,8 +228,7 @@ struct TrendsScreen: View {
                     ForEach(rows.reversed()) { week in
                         VStack(alignment: .leading, spacing: 3) {
                             Text("Week of \(WorkDate.day(week.week))").font(.headline)
-                            deadlineOutcome("Hard", week.hardDue)
-                            deadlineOutcome("Soft", week.softDue)
+                            deadlineOutcome("Deadline", week.hardDue)
                         }
                     }
                 }
@@ -321,7 +313,7 @@ private struct DashboardView: View {
             range
             Text("Timed calendar events and work blocks. Overlaps count separately.").font(.caption)
         }
-        section("Upcoming hard deadlines") {
+        section("Upcoming deadlines") {
             Chart(days) { day in
                 BarMark(x: .value("Day", day.future), y: .value("Open tasks due", day.deadlines))
                     .foregroundStyle(Color.orange)
@@ -396,7 +388,7 @@ private struct DashboardView: View {
     }
 
     private var deadlines: some View {
-        section("Hard deadline outcomes") {
+        section("Deadline outcomes") {
             Chart(insights.weeks) { week in
                 BarMark(x: .value("Week", String(week.week.suffix(5))), y: .value("Tasks", week.hardDue.onTime))
                     .foregroundStyle(by: .value("Outcome", "On time"))
@@ -409,9 +401,7 @@ private struct DashboardView: View {
             DisclosureGroup("Weekly outcomes") {
                 ForEach(insights.weeks) { week in
                     let h = week.hardDue
-                    let s = week.softDue
-                    Text("\(WorkDate.day(week.week)) · Hard \(h.onTime) met, \(h.missed) missed, \(h.unknown) unknown")
-                    Text("Soft targets · \(s.onTime) met, \(s.missed) missed, \(s.unknown) unknown")
+                    Text("\(WorkDate.day(week.week)) · \(h.onTime) met, \(h.missed) missed, \(h.unknown) unknown")
                 }
             }.font(.caption)
         }

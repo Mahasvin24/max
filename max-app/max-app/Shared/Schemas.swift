@@ -30,8 +30,7 @@ nonisolated struct ChatFormFields: Codable, Equatable {
     var goalId: Int?
     var dueDate: String?
     var dueAt: String?
-    var softDueDate: String?
-    var softDueAt: String?
+    var recurrence: TaskRecurrence?
     var description: String?
     var targetDate: String?
 
@@ -48,8 +47,7 @@ nonisolated struct ChatFormFields: Codable, Equatable {
             case .goalId: try values.encode(goalId, forKey: key)
             case .dueDate: try values.encode(dueDate, forKey: key)
             case .dueAt: try values.encode(dueAt, forKey: key)
-            case .softDueDate: try values.encode(softDueDate, forKey: key)
-            case .softDueAt: try values.encode(softDueAt, forKey: key)
+            case .recurrence: try values.encode(recurrence, forKey: key)
             case .description: try values.encode(description, forKey: key)
             case .targetDate: try values.encode(targetDate, forKey: key)
             }
@@ -58,7 +56,7 @@ nonisolated struct ChatFormFields: Codable, Equatable {
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
         case title, start, end, location
-        case notes, area, goalId, dueDate, dueAt, softDueDate, softDueAt, description, targetDate
+        case notes, area, goalId, dueDate, dueAt, recurrence, description, targetDate
     }
 }
 

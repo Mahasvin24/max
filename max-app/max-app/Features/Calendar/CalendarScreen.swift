@@ -786,8 +786,7 @@ struct CalendarScreen: View {
             if let day = entry.targetDate { Text("Target · \(WorkDate.day(day))") }
             if let day = entry.dueDate { Text("Due · \(WorkDate.day(day))") }
             if let instant = entry.dueAt { Text("Due · \(WorkDate.instant(instant))") }
-            if let day = entry.softDueDate { Text("Soft deadline · \(WorkDate.day(day))") }
-            if let instant = entry.softDueAt { Text("Soft deadline · \(WorkDate.instant(instant))") }
+            if let recurrence = entry.recurrence { Text(recurrence.label) }
             if let goal = entry.goalId { Text("Goal · \(goal)") }
             ForEach(entry.changes?.fields ?? [], id: \.self) { Text($0) }
         }

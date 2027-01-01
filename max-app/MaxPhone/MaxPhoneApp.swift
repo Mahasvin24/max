@@ -256,7 +256,8 @@ private struct PhoneWork: View {
                     ForEach(tasks) { task in
                         VStack(alignment: .leading) {
                             Text(task.displayTitle)
-                            Text([task.status.capitalized, WorkDate.deadline(task), WorkDate.softDeadline(task)]
+                            Text([task.status.capitalized, WorkDate.deadline(task), task.recurrence?.label,
+                                  task.availableOn.map { "Available \(WorkDate.day($0))" }]
                                 .compactMap { $0 }.joined(separator: " · "))
                                 .font(.caption).foregroundStyle(.secondary)
                         }
