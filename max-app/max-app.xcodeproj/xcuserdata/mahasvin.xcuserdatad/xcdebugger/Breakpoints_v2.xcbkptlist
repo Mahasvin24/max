@@ -32,7 +32,7 @@
             endingColumnNumber = "9223372036854775807"
             startingLineNumber = "97"
             endingLineNumber = "97"
-            landmarkName = "sendMessage(text:)"
+            landmarkName = "openTimeline()"
             landmarkType = "7">
          </BreakpointContent>
       </BreakpointProxy>
