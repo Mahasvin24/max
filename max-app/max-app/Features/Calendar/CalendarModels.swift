@@ -17,8 +17,7 @@ nonisolated struct TrialPlan: Decodable, Identifiable {
         let dueAt: String?
         let area: String?
         let effectiveArea: String?
-        let softDueDate: String?
-        let softDueAt: String?
+        let recurrence: TaskRecurrence?
         let goalId: Int?
         let changes: Change?
     }
@@ -30,14 +29,13 @@ nonisolated struct TrialPlan: Decodable, Identifiable {
         let dueAt: String?
         let dueDate: String?
         let area: String?
-        let softDueDate: String?
-        let softDueAt: String?
+        let recurrence: TaskRecurrence?
         let goalId: Int?
 
         var fields: [String] = []
 
         enum CodingKeys: String, CodingKey, CaseIterable {
-            case title, description, targetDate, notes, dueAt, dueDate, area, softDueDate, softDueAt, goalId
+            case title, description, targetDate, notes, dueAt, dueDate, area, recurrence, goalId
         }
 
         init(from decoder: Decoder) throws {
@@ -49,16 +47,14 @@ nonisolated struct TrialPlan: Decodable, Identifiable {
             dueAt = try container.decodeIfPresent(String.self, forKey: .dueAt)
             dueDate = try container.decodeIfPresent(String.self, forKey: .dueDate)
             area = try container.decodeIfPresent(String.self, forKey: .area)
-            softDueDate = try container.decodeIfPresent(String.self, forKey: .softDueDate)
-            softDueAt = try container.decodeIfPresent(String.self, forKey: .softDueAt)
+            recurrence = try container.decodeIfPresent(TaskRecurrence.self, forKey: .recurrence)
             goalId = try container.decodeIfPresent(Int.self, forKey: .goalId)
             let values: [(CodingKeys, String, String?)] = [
                 (.title, "Title", title), (.description, "Description", description),
                 (.targetDate, "Target", targetDate.map(WorkDate.day)), (.notes, "Notes", notes),
                 (.area, "Area", area),
-                (.dueAt, "Hard deadline", dueAt.map(WorkDate.instant)), (.dueDate, "Hard deadline", dueDate.map(WorkDate.day)),
-                (.softDueAt, "Soft deadline", softDueAt.map(WorkDate.instant)),
-                (.softDueDate, "Soft deadline", softDueDate.map(WorkDate.day)),
+                (.dueAt, "Deadline", dueAt.map(WorkDate.instant)), (.dueDate, "Deadline", dueDate.map(WorkDate.day)),
+                (.recurrence, "Repeat", recurrence?.label),
                 (.goalId, "Goal", goalId.map(String.init))
             ]
             fields = values.compactMap { key, label, value in

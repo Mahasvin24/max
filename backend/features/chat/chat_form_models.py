@@ -3,7 +3,7 @@ from datetime import date
 
 from pydantic import AwareDatetime, Field
 
-from features.work.work_models import WorkInput
+from features.work.work_models import DeadlineInput, Recurrence, WorkInput
 
 
 class EventFields(WorkInput):
@@ -13,14 +13,11 @@ class EventFields(WorkInput):
     location: str | None = Field(default=None, max_length=400)
 
 
-class TaskFields(WorkInput):
+class TaskFields(DeadlineInput):
     area: str | None = Field(default=None, max_length=200)
     title: str | None = Field(default=None, max_length=200)
     notes: str | None = Field(default=None, max_length=4000)
-    due_date: date | None = None
-    due_at: AwareDatetime | None = None
-    soft_due_date: date | None = None
-    soft_due_at: AwareDatetime | None = None
+    recurrence: Recurrence | None = None
     goal_id: int | None = Field(default=None, gt=0)
 
 

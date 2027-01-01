@@ -33,7 +33,7 @@ class TrendsTests(unittest.TestCase):
     def test_deadline_weeks_keep_past_deadlines_and_handle_imprecise_completion(self):
         with patch.object(work, 'now', return_value='2030-01-01T10:00:00Z'):
             records = work.create_tasks([
-                {'title': 'Math108a - Submit homework', 'soft_due_date': '2030-01-02', 'due_date': '2030-01-03'},
+                {'title': 'Math108a - Submit homework', 'due_date': '2030-01-03'},
                 {'title': 'math108a - Submit quiz', 'due_at': '2030-01-04T14:00:00Z'},
                 {'title': 'Math108a - Review notes', 'due_date': '2030-01-06'},
             ])
@@ -50,7 +50,6 @@ class TrendsTests(unittest.TestCase):
         area = result['areas'][0]
         self.assertEqual((area['created'], area['completions'], area['open'], area['hard_overdue']), (3, 2, 1, 0))
         self.assertEqual(result['weeks'][0]['hard_due'], {'on_time': 1, 'missed': 1, 'unknown': 1})
-        self.assertEqual(result['weeks'][0]['soft_due'], {'on_time': 0, 'missed': 1, 'unknown': 0})
         self.assertEqual(self.client.get('/trends?days=7').json['task_insights']['weeks'][0]['hard_due'],
                          result['weeks'][0]['hard_due'])
 

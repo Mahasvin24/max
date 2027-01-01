@@ -13,9 +13,15 @@ from features.work.work_models import area_key, deadline_cutoff
 WORKLOAD_THRESHOLD = 3
 
 
+def _deadline_fields(task, kind):
+    if kind == 'soft' or not (task['due_date'] or task['due_at']):
+        # Historical soft-only tasks used their target as their only deadline.
+        return task['soft_due_date'], task['soft_due_at']
+    return task['due_date'], task['due_at']
+
+
 def deadline(task, kind, zone):
-    prefix = 'soft_' if kind == 'soft' else ''
-    return deadline_cutoff(task[prefix + 'due_date'], task[prefix + 'due_at'], zone)
+    return deadline_cutoff(*_deadline_fields(task, kind), zone)
 
 
 def monday(day):
@@ -43,7 +49,7 @@ def completion_outcome(row, kind, zone):
     if row['reported_date']:
         day = date.fromisoformat(row['reported_date'])
         target_day = target.astimezone(zone).date()
-        if day == target_day and row.get('soft_due_at' if kind == 'soft' else 'due_at'):
+        if day == target_day and _deadline_fields(row, kind)[1]:
             return 'unknown'
         return 'late' if day > target_day else 'on_time'
     completed_at = datetime.fromisoformat(row['reported_at'] or row['recorded_at'])
@@ -114,7 +120,7 @@ def summarize(start, end, activity, current, history, now, zone, area=None, goal
         if filter_key is not None and area_key(task['area']) != filter_key:
             continue
         counts = area_stats(task)
-        if task['status'] == 'open':
+        if task['status'] == 'open' and (not task['available_on'] or task['available_on'] <= end.isoformat()):
             counts['open'] += 1
             for kind in ('hard', 'soft'):
                 if (target := deadline(task, kind, zone)) and now > target:
@@ -180,18 +186,16 @@ def upcoming(conn, now, zone, today, days, area=None):
     end = today + timedelta(days=days)
     filter_key = area_key(area)
     due = []
-    for row in conn.execute("""SELECT id,title,area,goal_id,due_date,due_at,soft_due_date,soft_due_at
+    for row in conn.execute("""SELECT id,title,area,goal_id,due_date,due_at
                                 FROM work_tasks WHERE status='open'"""):
         if filter_key is not None and area_key(row['area']) != filter_key:
             continue
-        for kind in ('soft', 'hard'):
-            target = deadline(row, kind, zone)
-            if target is not None and target >= now:
-                day = target.astimezone(zone).date()
-                if today <= day < end:
-                    due.append(dict(row, deadline_kind=kind, day=day.isoformat()))
-                    break
-    return sorted(due, key=lambda row: (deadline(row, row['deadline_kind'], zone), row['id']))
+        target = deadline_cutoff(row['due_date'], row['due_at'], zone)
+        if target is not None and target >= now:
+            day = target.astimezone(zone).date()
+            if today <= day < end:
+                due.append(dict(row, deadline_kind='hard', day=day.isoformat()))
+    return sorted(due, key=lambda row: (deadline_cutoff(row['due_date'], row['due_at'], zone), row['id']))
 
 
 def workload(days=7, area=None, now=None):

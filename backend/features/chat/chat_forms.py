@@ -5,6 +5,7 @@ import uuid
 from urllib.error import URLError
 
 from database.helpers import _connection
+from features.work.work_models import DeadlineInput
 
 
 # Only match standalone requests. Keep task details and conversational edits
@@ -49,11 +50,16 @@ def _options(conn, kind):
     return []
 
 
+def _fields(row):
+    fields = json.loads(row['fields'])
+    return DeadlineInput.accept_legacy_deadline(fields) if row['kind'] == 'task' else fields
+
+
 def _form(row, conn=None):
     if row is None:
         return None
     result = {key: row[key] for key in ('id', 'kind', 'revision', 'state', 'timezone', 'event_id')}
-    result['fields'] = json.loads(row['fields'])
+    result['fields'] = _fields(row)
     if conn is not None and row['state'] == 'draft':
         result['options'] = _options(conn, row['kind'])
         if row['kind'] == 'task':
@@ -73,7 +79,7 @@ def active(conversation):
 
 
 def _update(conn, row, fields):
-    original = json.loads(row['fields'])
+    original = _fields(row)
     merged = original | fields
     if merged != original:
         conn.execute('UPDATE chat_forms SET fields=?,revision=revision+1 WHERE id=?',
@@ -141,7 +147,7 @@ def submit(conversation, values):
             return _form(row)
         if row['revision'] != values.revision or row['state'] not in ('draft', 'submitting'):
             raise FormConflict('The draft changed. Reload the conversation and review it.')
-        fields = json.loads(row['fields'])
+        fields = _fields(row)
         if row['state'] == 'draft':
             fields |= values.validated_fields(row['kind'])
         if row['kind'] != 'calendar_event':

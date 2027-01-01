@@ -11,6 +11,13 @@ struct WorkScreen: View {
     @State private var status = "open"
     @State private var search = ""
 
+    @State private var editor: EditorRequest?
+
+    private struct EditorRequest: Identifiable {
+        let id = UUID()
+        let task: WorkTask?
+    }
+
     private var goal: WorkGoal? { store.goals.first { $0.id == selected } }
 
     var body: some View {
@@ -29,6 +36,9 @@ struct WorkScreen: View {
                     }
                 }
                 if store.isLoading && !store.hasLoaded { ProgressView().controlSize(.small) }
+                if !showsGoals || goal != nil {
+                    Button("New Task", systemImage: "plus") { editor = EditorRequest(task: nil) }
+                }
                 Button("Refresh", systemImage: "arrow.clockwise") { Task { await store.refresh() } }
                     .labelStyle(.iconOnly).buttonStyle(.borderless).disabled(store.isLoading)
             }
@@ -39,6 +49,11 @@ struct WorkScreen: View {
             if showsGoals {
                 if let goal { detail(goal) } else { overview }
             } else { tasks }
+        }
+        .sheet(item: $editor) { request in
+            WorkTaskEditor(task: request.task, goals: store.goals, defaultGoal: showsGoals ? goal?.id : nil) { _ in
+                await store.refresh()
+            }
         }
         .task(id: scenePhase) {
             guard automaticallyRefresh, scenePhase == .active else { return }
@@ -168,7 +183,7 @@ struct WorkScreen: View {
             let members = scheduled.filter { $0.1.group == group }.map { $0.0 }
             if !members.isEmpty {
                 Text(group.rawValue).font(AppFont.workspaceSection).padding(.top, 12)
-                    .foregroundStyle(group == .overdue ? Color.red : group == .missed ? Color.orange : Color.textPrimary)
+                    .foregroundStyle(group == .overdue ? Color.red : Color.textPrimary)
                 ForEach(members) { task in taskRow(task) }
             }
         }
@@ -197,9 +212,12 @@ struct WorkScreen: View {
             VStack(alignment: .trailing, spacing: 3) {
                 if let weight = task.milestoneWeight { Text("\(weight)%").bold() }
                 if !showsGoals { Text(task.area ?? "Inbox") }
-                if let target = WorkDate.softDeadline(task) { Text(target) }
+                if let recurrence = task.recurrence { Text(recurrence.label) }
+                if let date = task.availableOn { Text("Available \(WorkDate.day(date))") }
                 if let due = WorkDate.deadline(task) { Text(due) }
             }.font(AppFont.caption).foregroundStyle(Color.textSecondary)
+            Button("Edit Task", systemImage: "pencil") { editor = EditorRequest(task: task) }
+                .labelStyle(.iconOnly).buttonStyle(.borderless)
         }.padding(.bottom, 10).overlay(alignment: .bottom) { Divider() }
     }
 

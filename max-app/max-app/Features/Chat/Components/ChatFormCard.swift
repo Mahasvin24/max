@@ -116,8 +116,7 @@ struct ChatFormCard: View {
                 fields.start.map { "Starts · " + WorkDate.instant($0) },
                 fields.end.map { "Ends · " + WorkDate.instant($0) },
                 fields.targetDate.map { "Target · " + WorkDate.day($0) },
-                fields.softDueDate.map { "Target · " + WorkDate.day($0) },
-                fields.softDueAt.map { "Target · " + WorkDate.instant($0) },
+                fields.recurrence?.label,
                 fields.dueDate.map { "Due · " + WorkDate.day($0) },
                 fields.dueAt.map { "Due · " + WorkDate.instant($0) }].compactMap { $0 }.filter { !$0.isEmpty }
     }
@@ -148,8 +147,16 @@ struct ChatFormCard: View {
                 labeledField("Action", key: \.title)
                 labeledField("Notes (optional)", key: \.notes)
             #endif
-            taskDeadline("Soft deadline", day: \.softDueDate, instant: \.softDueAt)
-            taskDeadline("Hard deadline", day: \.dueDate, instant: \.dueAt)
+            taskDeadline("Deadline", day: \.dueDate, instant: \.dueAt)
+            Picker("Repeat", selection: Binding(
+                get: { fields.recurrence },
+                set: { setField(\.recurrence, to: $0) }
+            )) {
+                Text("Never").tag(nil as TaskRecurrence?)
+                ForEach(TaskRecurrence.allCases) { interval in
+                    Text(interval.label).tag(Optional(interval))
+                }
+            }
         }
     }
 

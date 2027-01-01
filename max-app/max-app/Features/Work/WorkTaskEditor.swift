@@ -20,16 +20,15 @@ struct WorkTaskEditor: View {
                 ?? .now
         }
 
-        func values(afterWeeks weeks: Int) -> (day: String?, instant: String?) {
-            let shifted = Calendar.current.date(byAdding: .weekOfYear, value: weeks, to: date) ?? date
+        func values() -> (day: String?, instant: String?) {
             switch precision {
             case .none: return (nil, nil)
-            case .day: return (Self.dayFormatter.string(from: shifted), nil)
+            case .day: return (Self.dayFormatter.string(from: date), nil)
             case .time:
-                if weeks == 0, let originalInstant, WorkDate.parseInstant(originalInstant) == date {
+                if let originalInstant, WorkDate.parseInstant(originalInstant) == date {
                     return (nil, originalInstant)
                 }
-                return (nil, ISO8601DateFormatter().string(from: shifted))
+                return (nil, ISO8601DateFormatter().string(from: date))
             }
         }
 
@@ -50,9 +49,8 @@ struct WorkTaskEditor: View {
     @State private var title: String
     @State private var notes: String
     @State private var goalID: Int?
-    @State private var hard: Deadline
-    @State private var soft: Deadline
-    @State private var count = 1
+    @State private var due: Deadline
+    @State private var recurrence: TaskRecurrence?
     @State private var requestID = UUID()
     @State private var saving = false
     @State private var error: String?
@@ -65,8 +63,8 @@ struct WorkTaskEditor: View {
         _title = State(initialValue: task?.title ?? "")
         _notes = State(initialValue: task?.notes ?? "")
         _goalID = State(initialValue: task == nil ? defaultGoal : task?.goalId)
-        _hard = State(initialValue: Deadline(day: task?.dueDate, instant: task?.dueAt))
-        _soft = State(initialValue: Deadline(day: task?.softDueDate, instant: task?.softDueAt))
+        _due = State(initialValue: Deadline(day: task?.dueDate, instant: task?.dueAt))
+        _recurrence = State(initialValue: task?.recurrence)
     }
 
     var body: some View {
@@ -83,18 +81,19 @@ struct WorkTaskEditor: View {
                     Text("Other area").tag(nil as Int?)
                     ForEach(goals) { goal in Text(goal.title).tag(Optional(goal.id)) }
                 }
-                deadline("Soft deadline", value: $soft)
-                deadline("Hard deadline", value: $hard)
+                deadline("Deadline", value: $due)
+                Picker("Repeat", selection: $recurrence) {
+                    Text("Never").tag(nil as TaskRecurrence?)
+                    ForEach(TaskRecurrence.allCases) { interval in
+                        Text(interval.label).tag(Optional(interval))
+                    }
+                }
+                if recurrence != nil {
+                    Text("Completing this task creates the next occurrence.").foregroundStyle(.secondary)
+                }
                 TextField("Notes", text: $notes, axis: .vertical).lineLimit(2...4)
                 if let task {
                     LabeledContent("Created", value: WorkDate.instant(task.createdAt))
-                } else {
-                    Stepper(value: $count, in: 1...20) {
-                        Text(count == 1 ? "Repeat: None" : "Repeat weekly: \(count) tasks")
-                    }
-                    if count > 1 && !hasDeadline {
-                        Text("Set a deadline to date the weekly tasks.").foregroundStyle(.secondary)
-                    }
                 }
             }
             .disabled(saving)
@@ -108,7 +107,7 @@ struct WorkTaskEditor: View {
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
                     .disabled(saving)
-                Button(task == nil && count > 1 ? "Add \(count) Tasks" : "Save Task") {
+                Button("Save Task") {
                     Task { await save() }
                 }
                 .keyboardShortcut(.defaultAction)
@@ -123,10 +122,8 @@ struct WorkTaskEditor: View {
         .onAppear { areaFocused = task == nil }
     }
 
-    private var hasDeadline: Bool { hard.precision != .none || soft.precision != .none }
     private var canSave: Bool {
         !saving && !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && (count == 1 || hasDeadline)
     }
 
     @ViewBuilder private func deadline(_ label: String, value: Binding<Deadline>) -> some View {
@@ -145,15 +142,12 @@ struct WorkTaskEditor: View {
         error = nil
         defer { saving = false }
         let name = area.trimmingCharacters(in: .whitespacesAndNewlines)
-        let inputs = (0..<count).map { offset in
-            let hard = hard.values(afterWeeks: offset)
-            let soft = soft.values(afterWeeks: offset)
-            return WorkTaskInput(area: goalID != nil || name.isEmpty ? nil : name, title: title, notes: notes,
-                                 goalId: goalID, dueDate: hard.day, dueAt: hard.instant,
-                                 softDueDate: soft.day, softDueAt: soft.instant)
-        }
+        let deadline = due.values()
+        let input = WorkTaskInput(area: goalID != nil || name.isEmpty ? nil : name, title: title, notes: notes,
+                                  goalId: goalID, dueDate: deadline.day, dueAt: deadline.instant,
+                                  recurrence: recurrence)
         do {
-            try await APIClient.Work.save(inputs, taskID: task?.id, requestID: requestID)
+            try await APIClient.Work.save([input], taskID: task?.id, requestID: requestID)
             await onSave(goalID)
             dismiss()
         } catch {

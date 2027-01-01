@@ -1,11 +1,11 @@
 """Suggest work times around synced events and accepted task blocks."""
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from features.calendar import calendar
 from database import settings
 from features.work import work
-from features.work.task_insights import deadline
+from features.work.work_models import deadline_cutoff
 
 
 def suggest(task_id, minutes, days, start_date, earliest, latest, now=None):
@@ -17,11 +17,13 @@ def suggest(task_id, minutes, days, start_date, earliest, latest, now=None):
     if task['status'] != 'open':
         raise ValueError('Choose an open task')
 
-    hard, soft = (deadline(task, kind, zone) for kind in ('hard', 'soft'))
+    if task['available_on']:
+        first = max(first, date.fromisoformat(task['available_on']))
+    target = deadline_cutoff(task['due_date'], task['due_at'], zone)
     start = datetime.combine(first, earliest, zone)
     end = datetime.combine(first + timedelta(days=days - 1), latest, zone)
-    if hard:
-        end = min(end, hard)
+    if target:
+        end = min(end, target)
     cache = calendar.connection()
     coverage = 'not_connected'
     if cache['refresh_token']:
@@ -57,16 +59,13 @@ def suggest(task_id, minutes, days, start_date, earliest, latest, now=None):
             if cursor + length <= free_until:
                 finishes = cursor + length
                 day_slots.append({'starts_at': cursor.astimezone(zone).isoformat(),
-                                  'ends_at': finishes.astimezone(zone).isoformat(),
-                                  'meets_soft_deadline': None if soft is None else finishes <= soft})
+                                  'ends_at': finishes.astimezone(zone).isoformat()})
                 if len(day_slots) == 2:
                     break
             cursor = max(cursor, busy_end)
             if cursor + length > stop:
                 break
         slots.extend(day_slots)
-    slots.sort(key=lambda slot: (slot['meets_soft_deadline'] is False,
-                                 slot['starts_at'][:10], slot['starts_at']))
     return {'task_id': task_id, 'title': task['title'], 'area': task['area'],
             'timezone': zone.key, 'calendar_coverage': coverage, 'calendar_synced_at': cache['synced_at'],
             'window': {'start_date': first.isoformat(), 'days': days,

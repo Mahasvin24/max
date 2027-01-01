@@ -111,8 +111,8 @@ class TrialTests(TestCase):
         with self.assertRaises(ValueError):
             calendar.event('class')
 
-    def test_task_time_suggestions_respect_busy_intervals_and_both_deadlines(self):
-        task = work.create('task', {'title': 'Research - Read a paper', 'soft_due_at': '2030-01-07T12:00:00Z',
+    def test_task_time_suggestions_respect_busy_intervals_and_deadline(self):
+        task = work.create('task', {'title': 'Research - Read a paper',
                                     'due_at': '2030-01-07T12:30:00Z'})
         with _connection() as conn:
             conn.execute("UPDATE calendar_connection SET refresh_token='fixture'")
@@ -129,8 +129,7 @@ class TrialTests(TestCase):
         result = work_tools.execute('find_task_time', json.dumps({'task_id': task['id'], 'minutes': 60}))
         self.assertEqual(result['calendar_coverage'], 'synced')
         self.assertEqual(result['slots'], [{'starts_at': '2030-01-07T11:30:00+00:00',
-                                          'ends_at': '2030-01-07T12:30:00+00:00',
-                                          'meets_soft_deadline': False}])
+                                          'ends_at': '2030-01-07T12:30:00+00:00'}])
 
     def test_attendance_retry_respects_user_correction(self):
         calendar.write_sync([{'id': 'class', 'start': {'dateTime': NOW.isoformat()},

@@ -80,8 +80,7 @@ class WakesAndArchiveTests(TestCase):
         self.assertEqual(work.list_records('task')['items'][0]['due_at'], task['due_at'])
 
     def test_workload_is_typed_deduplicated_and_revalidated(self):
-        tasks = work.create_tasks([{'title': f'Task {i}', 'soft_due_date': '2030-01-08',
-                                    'due_date': '2030-01-09'} for i in range(3)])
+        tasks = work.create_tasks([{'title': f'Task {i}', 'due_date': '2030-01-08'} for i in range(3)])
         self.wake(NOW, {'action': 'wait', 'reason': 'Heartbeat'})
         wakeups.refresh(NOW)
         work.act('task', tasks[0]['id'], {'action': 'complete'})

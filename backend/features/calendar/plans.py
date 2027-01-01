@@ -4,7 +4,7 @@ import json
 from features.calendar.plan_models import Draft
 from database import settings
 from features.work import work
-from features.work.work_models import area_key
+from features.work.work_models import DeadlineInput, area_key
 from database.helpers import _connection
 
 
@@ -78,7 +78,13 @@ def _plan(conn, identifier, *, for_review=True):
     if row is None:
         raise work.WorkNotFound('Plan not found')
     result = dict(row)
-    result['draft'] = json.loads(result['draft'])
+    draft = json.loads(result['draft'])
+    for key in ('tasks', 'milestones'):
+        if key in draft:
+            draft[key] = [DeadlineInput.accept_legacy_deadline(item) for item in draft[key]]
+    for item in draft.get('task_changes', []):
+        item['changes'] = DeadlineInput.accept_legacy_deadline(item['changes'])
+    result['draft'] = draft
     result['result'] = json.loads(result['result']) if result['result'] else None
     if for_review and not result['accepted_at']:
         _review_areas(conn, result['draft'])

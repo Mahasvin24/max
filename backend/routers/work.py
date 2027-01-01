@@ -56,7 +56,8 @@ def create_task(body):
 @body(TaskSubmission)
 def create_tasks(body):
     values = body.model_dump(mode='json')
-    return {'items': execute(work.create_tasks, values['tasks'], request_id=values['request_id'])}, 201
+    # Legacy receipts were hashed before soft deadlines were normalized.
+    return {'items': execute(work.create_tasks, request.get_json()['tasks'], request_id=values['request_id'])}, 201
 
 
 @router.patch('/goals/<int:identifier>')

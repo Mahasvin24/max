@@ -20,6 +20,20 @@ nonisolated struct WorkGoal: Codable, Identifiable, Equatable, Sendable {
     var completedTaskCount: Int
 }
 
+nonisolated enum TaskRecurrence: String, Codable, CaseIterable, Identifiable, Sendable {
+    case daily, weekly, monthly
+
+    var id: Self { self }
+
+    var label: String {
+        switch self {
+        case .daily: "Every day"
+        case .weekly: "Every week"
+        case .monthly: "Every month"
+        }
+    }
+}
+
 nonisolated struct WorkTask: Codable, Identifiable, Equatable, Sendable {
     let id: Int
     let title: String
@@ -37,8 +51,8 @@ nonisolated struct WorkTask: Codable, Identifiable, Equatable, Sendable {
     var milestoneOrder: Int? = nil
     var isMilestone: Bool? = nil
     var area: String? = nil
-    var softDueDate: String? = nil
-    var softDueAt: String? = nil
+    var recurrence: TaskRecurrence? = nil
+    var availableOn: String? = nil
 
     var displayTitle: String { area.map { "\($0) - \(title)" } ?? title }
     var belongsToMilestones: Bool { isMilestone ?? (milestoneWeight != nil) }
@@ -51,11 +65,10 @@ nonisolated struct WorkTaskInput: Encodable, Sendable {
     let goalId: Int?
     let dueDate: String?
     let dueAt: String?
-    let softDueDate: String?
-    let softDueAt: String?
+    let recurrence: TaskRecurrence?
 
     private enum CodingKeys: String, CodingKey {
-        case area, title, notes, goalId, dueDate, dueAt, softDueDate, softDueAt
+        case area, title, notes, goalId, dueDate, dueAt, recurrence
     }
 
     func encode(to encoder: Encoder) throws {
@@ -66,8 +79,7 @@ nonisolated struct WorkTaskInput: Encodable, Sendable {
         try values.encode(goalId, forKey: .goalId)
         try values.encode(dueDate, forKey: .dueDate)
         try values.encode(dueAt, forKey: .dueAt)
-        try values.encode(softDueDate, forKey: .softDueDate)
-        try values.encode(softDueAt, forKey: .softDueAt)
+        try values.encode(recurrence, forKey: .recurrence)
     }
 }
 
@@ -135,12 +147,6 @@ nonisolated enum WorkDate {
         if let value = task.dueAt { return "Due \(instant(value))" }
         return nil
     }
-
-    static func softDeadline(_ task: WorkTask) -> String? {
-        if let value = task.softDueDate { return "Target \(day(value))" }
-        if let value = task.softDueAt { return "Target \(instant(value))" }
-        return nil
-    }
 }
 
 extension APIClient {
@@ -192,7 +198,7 @@ extension APIClient {
 
 extension WorkTask {
     enum Group: String, CaseIterable {
-        case overdue = "Overdue", missed = "Missed target", today = "Today"
+        case overdue = "Overdue", today = "Today"
         case tomorrow = "Tomorrow", upcoming = "Upcoming", undated = "No deadline"
     }
 
@@ -208,10 +214,14 @@ extension WorkTask {
             else { return nil }
             return gregorian.date(byAdding: .day, value: 1, to: date)?.addingTimeInterval(-0.001)
         }
-        let hard = cutoff(dueDate, dueAt)
-        if let hard, hard < now { return (.overdue, hard) }
-        guard let date = cutoff(softDueDate, softDueAt) ?? hard else { return (.undated, .distantFuture) }
-        if date < now { return (.missed, date) }
+        guard let date = cutoff(dueDate, dueAt) else {
+            if let availability = cutoff(availableOn, nil), !calendar.isDate(availability, inSameDayAs: now),
+               availability > now {
+                return (.upcoming, availability)
+            }
+            return (.undated, .distantFuture)
+        }
+        if date < now { return (.overdue, date) }
         if calendar.isDate(date, inSameDayAs: now) { return (.today, date) }
         if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now),
            calendar.isDate(date, inSameDayAs: tomorrow) { return (.tomorrow, date) }

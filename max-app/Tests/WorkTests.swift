@@ -43,14 +43,14 @@ struct WorkTests {
         #expect(values["status"] == "all")
     }
 
-    @Test func taskEditingCanClearGoalAndHardDeadlineWhileKeepingSoftDeadline() throws {
+    @Test func taskEditingCanClearDeadlineAndSetRecurrence() throws {
         let input = WorkTaskInput(area: "Math108a", title: "Finish homework", notes: "", goalId: nil,
-                                  dueDate: nil, dueAt: nil, softDueDate: "2030-01-09", softDueAt: nil)
+                                  dueDate: nil, dueAt: nil, recurrence: .weekly)
         let encoder = JSONEncoder()
         encoder.keyEncodingStrategy = .convertToSnakeCase
         let values = try #require(JSONSerialization.jsonObject(with: encoder.encode(input)) as? [String: Any])
         #expect(values["area"] as? String == "Math108a")
-        #expect(values["soft_due_date"] as? String == "2030-01-09")
+        #expect(values["recurrence"] as? String == "weekly")
         #expect(values["goal_id"] is NSNull)
         #expect(values["due_at"] is NSNull)
         #expect(values["due_date"] is NSNull)
@@ -213,20 +213,17 @@ struct WorkTests {
 }
 
 extension WorkTests {
-    @Test func softFirstUntilHardDeadlinePasses() throws {
-        var item = task()
-        item.softDueDate = "2030-01-08"
+    @Test func oneDeadlineControlsTaskGrouping() throws {
+        let item = task()
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone(secondsFromGMT: 0)!
         func group(_ day: String) throws -> WorkTask.Group {
             let now = try #require(WorkDate.parseInstant(day + "T12:00:00Z"))
             return item.schedule(now: now, calendar: cal).group
         }
-        #expect(try group("2030-01-07") == .tomorrow)
-        #expect(try group("2030-01-08") == .today)
-        #expect(try group("2030-01-09") == .missed)
+        #expect(try group("2030-01-07") == .upcoming)
+        #expect(try group("2030-01-09") == .tomorrow)
         #expect(try group("2030-01-11") == .overdue)
-        item.softDueDate = nil
         #expect(try group("2030-01-10") == .today)
     }
 
